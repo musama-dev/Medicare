@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
+import '../services/firestore_service.dart';
 import 'app_widgets.dart';
 
 class NotificationPreferences {
@@ -39,14 +40,18 @@ class NotificationPreferences {
   }
 
   void save() {
+    final payload = {
+      'oneSignalPush': oneSignalPush,
+      'medicine': medicine,
+      'missedAlerts': missedAlerts,
+      'family': family,
+      'health': health,
+      'leadTimeMinutes': leadTimeMinutes,
+    };
     try {
-      GetStorage().write(_storageKey, {
-        'oneSignalPush': oneSignalPush,
-        'medicine': medicine,
-        'missedAlerts': missedAlerts,
-        'family': family,
-        'health': health,
-        'leadTimeMinutes': leadTimeMinutes,
+      GetStorage().write(_storageKey, payload);
+      FirestoreService.instance.saveUserSettings({
+        'notificationPreferences': payload,
       });
     } catch (_) {}
   }

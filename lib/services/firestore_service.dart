@@ -516,34 +516,52 @@ class FirestoreService {
     if (ref == null) return [];
     try {
       final snapshot = await ref.orderBy('createdAt', descending: true).get();
-      return snapshot.docs
+      final list = snapshot.docs
           .map((doc) => AppNotificationItem.fromMap(doc.data(), doc.id))
           .toList();
+      _writeCache('notifications', list.map((n) => n.toMap()).toList());
+      return list;
     } catch (e) {
-      debugPrint('Error loading notifications: $e');
-      return [];
+      debugPrint('Error loading notifications, using local cache: $e');
+      return _readCache('notifications')
+          .map((n) => AppNotificationItem.fromMap(n, (n['id'] as String?) ?? ''))
+          .toList();
     }
   }
 
   Future<void> saveNotification(AppNotificationItem item) async {
     final ref = _notificationsRef;
+    final docId =
+        item.id.isNotEmpty ? item.id : (ref?.doc().id ?? DateTime.now().microsecondsSinceEpoch.toString());
+    final savedItem = AppNotificationItem(
+      id: docId,
+      title: item.title,
+      body: item.body,
+      category: item.category,
+      medicineId: item.medicineId,
+      createdAt: item.createdAt,
+      isRead: item.isRead,
+    );
+
+    final cached = _readCache('notifications')
+        .map((n) => AppNotificationItem.fromMap(n, (n['id'] as String?) ?? ''))
+        .toList();
+    final idx = cached.indexWhere((n) => n.id == docId);
+    if (idx >= 0) {
+      cached[idx] = savedItem;
+    } else {
+      cached.insert(0, savedItem);
+    }
+    _writeCache('notifications', cached.map((n) => n.toMap()).toList());
+
     if (ref == null) return;
-    final docId = item.id.isNotEmpty ? item.id : ref.doc().id;
-    await ref.doc(docId).set(
-          AppNotificationItem(
-            id: docId,
-            title: item.title,
-            body: item.body,
-            category: item.category,
-            medicineId: item.medicineId,
-            createdAt: item.createdAt,
-            isRead: item.isRead,
-          ).toMap(),
-          SetOptions(merge: true),
-        );
+    await ref.doc(docId).set(savedItem.toMap(), SetOptions(merge: true));
   }
 
   Future<void> markAllNotificationsRead(List<AppNotificationItem> items) async {
+    final updated = items.map((n) => n.copyWith(isRead: true)).toList();
+    _writeCache('notifications', updated.map((n) => n.toMap()).toList());
+
     final ref = _notificationsRef;
     if (ref == null) return;
     final batch = _db.batch();
@@ -557,6 +575,19 @@ class FirestoreService {
       }
     }
     await batch.commit();
+  }
+
+  Future<void> saveUserSettings(Map<String, dynamic> settings) async {
+    final doc = _userDoc;
+    if (doc == null) return;
+    try {
+      await doc.set(
+        {...settings, 'updatedAt': FieldValue.serverTimestamp()},
+        SetOptions(merge: true),
+      );
+    } catch (e) {
+      debugPrint('Could not sync user settings to Firestore: $e');
+    }
   }
 
   Future<void> updateUserName(String fullName) async {

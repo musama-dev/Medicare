@@ -244,6 +244,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       if (!formKey.currentState!.validate()) return;
                       await _storage.write(_privacyPinKey, pinCtrl.text);
                       await _storage.write(_privacyLockKey, true);
+                      await FirestoreService.instance.saveUserSettings({
+                        'privacyLockEnabled': true,
+                      });
                       if (sheetCtx.mounted) Navigator.pop(sheetCtx, true);
                     },
                     style: ElevatedButton.styleFrom(
@@ -343,6 +346,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       if (!formKey.currentState!.validate()) return;
                       await _storage.write(_privacyLockKey, false);
                       await _storage.remove(_privacyPinKey);
+                      await FirestoreService.instance.saveUserSettings({
+                        'privacyLockEnabled': false,
+                      });
                       if (sheetCtx.mounted) Navigator.pop(sheetCtx, true);
                     },
                     style: ElevatedButton.styleFrom(
@@ -594,6 +600,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     onChanged: (v) {
                       setState(() => _shareWithCaregivers = v);
                       _storage.write(_shareCaregiversKey, v);
+                      FirestoreService.instance.saveUserSettings({
+                        'shareWithCaregivers': v,
+                      });
                     },
                   ),
                   const Divider(height: 1, color: AppColors.border),
