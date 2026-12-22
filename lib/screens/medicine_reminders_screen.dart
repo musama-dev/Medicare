@@ -11,44 +11,7 @@ import 'medicine_details_screen.dart';
 import 'notification_settings_screen.dart';
 
 class MedicineRemindersScreen extends StatefulWidget {
-  static final List<MedicineReminder> reminders = _defaultReminders();
-
-  static List<MedicineReminder> _defaultReminders() {
-    final today = DateTime.now();
-    final end = today.add(const Duration(days: 6));
-    return [
-      MedicineReminder(
-        id: 'sample-1',
-        name: 'Paracetamol',
-        dosage: '1 Tablet',
-        type: 'Tablet',
-        time: '08:00 AM',
-        timeOfDay: const TimeOfDay(hour: 8, minute: 0),
-        startDate: today,
-        endDate: end,
-        frequency: 'Daily',
-        dosesPerDay: 2,
-        reminderTimes: const ['08:00 AM', '08:00 PM'],
-      ),
-      MedicineReminder(
-        id: 'sample-2',
-        name: 'Vitamin D3',
-        dosage: '1 Capsule',
-        type: 'Capsule',
-        time: '02:00 PM',
-        timeOfDay: const TimeOfDay(hour: 14, minute: 0),
-        startDate: today,
-        endDate: end,
-        frequency: 'Daily',
-      ),
-    ];
-  }
-
-  static void resetDefaults() {
-    reminders
-      ..clear()
-      ..addAll(_defaultReminders());
-  }
+  static final List<MedicineReminder> reminders = [];
 
   static Future<void> saveReminderToFirestore(MedicineReminder item) async {
     try {
@@ -61,7 +24,8 @@ class MedicineRemindersScreen extends StatefulWidget {
   const MedicineRemindersScreen({super.key});
 
   @override
-  State<MedicineRemindersScreen> createState() => _MedicineRemindersScreenState();
+  State<MedicineRemindersScreen> createState() =>
+      _MedicineRemindersScreenState();
 }
 
 class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
@@ -93,15 +57,13 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
     try {
       final list = await FirestoreService.instance.getMedicines();
       if (!mounted) return;
-      if (list.isNotEmpty) {
-        setState(() {
-          MedicineRemindersScreen.reminders
-            ..clear()
-            ..addAll(list);
-        });
-        for (final item in list) {
-          _scheduleReminder(item);
-        }
+      setState(() {
+        MedicineRemindersScreen.reminders
+          ..clear()
+          ..addAll(list);
+      });
+      for (final item in list) {
+        _scheduleReminder(item);
       }
     } catch (e) {
       debugPrint('Error loading medicines from Firestore: $e');
@@ -212,7 +174,9 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             child: const Text('Delete'),
           ),
@@ -261,10 +225,27 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
         'My Medicines',
         showBack: false,
         actions: [
-          IconButton(
-            onPressed: () => _addOrEdit(),
-            tooltip: 'Add Medicine',
-            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.blue),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _addOrEdit(),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    color: AppColors.blueSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    color: AppColors.blue,
+                    size: 20,
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -283,7 +264,11 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
                   Icons.search_rounded,
                   suffix: _searchCtrl.text.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.close_rounded, color: AppColors.grey, size: 18),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: AppColors.grey,
+                            size: 18,
+                          ),
                           onPressed: () => setState(() => _searchCtrl.clear()),
                         )
                       : null,
@@ -298,7 +283,8 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
                       ChoiceChip(
                         label: Text(filter),
                         selected: _selectedFilter == filter,
-                        onSelected: (_) => setState(() => _selectedFilter = filter),
+                        onSelected: (_) =>
+                            setState(() => _selectedFilter = filter),
                         selectedColor: AppColors.blue,
                         backgroundColor: AppColors.card,
                         side: BorderSide(
@@ -324,18 +310,21 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
               if (_isLoading && items.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(child: CircularProgressIndicator(color: AppColors.blue)),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.blue),
+                  ),
                 )
               else if (items.isEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
                   decoration: appCardDecoration(),
                   child: Column(
                     children: [
-                      CircleAvatar(
+                      const CircleAvatar(
                         radius: 28,
                         backgroundColor: AppColors.blueSoft,
-                        child: const Icon(
+                        child: Icon(
                           Icons.medication_outlined,
                           color: AppColors.blue,
                           size: 28,
@@ -405,8 +394,12 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
         backgroundColor: AppColors.blue,
         foregroundColor: Colors.white,
         elevation: 2,
+        shape: const StadiumBorder(),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Medicine', style: TextStyle(fontWeight: FontWeight.w600)),
+        label: const Text(
+          'Add Medicine',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
       ),
       bottomNavigationBar: appBottomNav(context, 1),
     );
@@ -447,9 +440,11 @@ class _MedicineCard extends StatelessWidget {
                   onPressed: onToggleTaken,
                   tooltip: isTaken ? 'Mark as upcoming' : 'Mark as taken',
                   icon: Icon(
-                    isTaken ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    isTaken
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
                     color: isTaken ? AppColors.green : AppColors.muted,
-                    size: 26,
+                    size: 25,
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -457,21 +452,22 @@ class _MedicineCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Expanded(
-                            child: Text(
-                              item.name,
-                              style: TextStyle(
-                                color: isTaken ? AppColors.grey : AppColors.navy,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                decoration: isTaken
-                                    ? TextDecoration.lineThrough
-                                    : TextDecoration.none,
-                                decorationColor: AppColors.grey,
-                                decorationThickness: 2,
-                              ),
+                          Text(
+                            item.name,
+                            style: TextStyle(
+                              color: isTaken ? AppColors.grey : AppColors.navy,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              decoration: isTaken
+                                  ? TextDecoration.lineThrough
+                                  : TextDecoration.none,
+                              decorationColor: AppColors.grey,
+                              decorationThickness: 2,
                             ),
                           ),
                           StatusPill(status: item.status),
@@ -479,33 +475,56 @@ class _MedicineCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${item.dosage} • ${item.frequency} (${item.dosesPerDay}x/day) • Next: ${item.time}',
-                        style: const TextStyle(color: AppColors.grey, fontSize: 13),
+                        '${item.dosage} • ${item.dosesPerDay}x ${item.frequency} • Next: ${item.time}',
+                        style: const TextStyle(
+                          color: AppColors.grey,
+                          fontSize: 12.5,
+                        ),
                       ),
                       if (item.familyMemberName != null) ...[
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            const Icon(Icons.groups_outlined, size: 14, color: AppColors.blue),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Shared with ${item.familyMemberName}',
-                              style: const TextStyle(
+                        const SizedBox(height: 7),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.blueSoft,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.groups_outlined,
+                                size: 13,
                                 color: AppColors.blue,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 4),
+                              Text(
+                                'Shared with ${item.familyMemberName}',
+                                style: const TextStyle(
+                                  color: AppColors.blue,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ],
                   ),
                 ),
                 PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert_rounded, color: AppColors.grey),
+                  icon: const Icon(
+                    Icons.more_vert_rounded,
+                    color: AppColors.grey,
+                  ),
                   color: AppColors.card,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   onSelected: (value) {
                     if (value == 'details') onTap();
                     if (value == 'toggle') onToggleTaken();
@@ -513,15 +532,26 @@ class _MedicineCard extends StatelessWidget {
                     if (value == 'delete') onDelete();
                   },
                   itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'details', child: Text('Schedule & Details')),
+                    const PopupMenuItem(
+                      value: 'details',
+                      child: Text('Schedule & Details'),
+                    ),
                     PopupMenuItem(
                       value: 'toggle',
-                      child: Text(isTaken ? 'Mark as Upcoming' : 'Mark as Taken'),
+                      child: Text(
+                        isTaken ? 'Mark as Upcoming' : 'Mark as Taken',
+                      ),
                     ),
-                    const PopupMenuItem(value: 'edit', child: Text('Edit Schedule')),
+                    const PopupMenuItem(
+                      value: 'edit',
+                      child: Text('Edit Schedule'),
+                    ),
                     const PopupMenuItem(
                       value: 'delete',
-                      child: Text('Delete', style: TextStyle(color: AppColors.error)),
+                      child: Text(
+                        'Delete',
+                        style: TextStyle(color: AppColors.error),
+                      ),
                     ),
                   ],
                 ),

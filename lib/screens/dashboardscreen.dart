@@ -22,8 +22,26 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
   final List<MedicineReminder> _medicines = [];
-  int _unreadNotifications = 2;
+  final List<MedicineHistory> _history = [];
+  int _familyCount = 0;
+  int _unreadNotifications = 0;
   bool _isLoading = false;
 
   @override
@@ -38,26 +56,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final results = await Future.wait([
         FirestoreService.instance.getMedicines(),
         FirestoreService.instance.getNotifications(),
+        FirestoreService.instance.getHistory(),
+        FirestoreService.instance.getFamilyMembers(),
       ]);
       final meds = results[0] as List<MedicineReminder>;
       final notifs = results[1] as List<AppNotificationItem>;
+      final history = results[2] as List<MedicineHistory>;
+      final family = results[3] as List<FamilyMember>;
+
       if (!mounted) return;
       setState(() {
         _medicines
           ..clear()
-          ..addAll(meds.isNotEmpty ? meds : MedicineRemindersScreen.reminders);
-        if (meds.isNotEmpty) {
-          MedicineRemindersScreen.reminders
-            ..clear()
-            ..addAll(meds);
-        }
-        _unreadNotifications =
-            notifs.isNotEmpty ? notifs.where((n) => !n.isRead).length : meds.length;
+          ..addAll(meds);
+        MedicineRemindersScreen.reminders
+          ..clear()
+          ..addAll(meds);
+        _history
+          ..clear()
+          ..addAll(history);
+        _familyCount = family.length;
+        _unreadNotifications = notifs.where((n) => !n.isRead).length;
       });
-    } catch (_) {
-      if (mounted && _medicines.isEmpty) {
-        setState(() => _medicines.addAll(MedicineRemindersScreen.reminders));
-      }
+    } catch (e) {
+      debugPrint('Error loading dashboard data: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -70,8 +92,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return 'Good Evening,';
   }
 
+  String _todayLabel() {
+    final now = DateTime.now();
+    return '${_weekdays[now.weekday - 1]}, ${_months[now.month - 1]} ${now.day}';
+  }
+
   String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts =
+        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return 'MC';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return (parts.first[0] + parts.last[0]).toUpperCase();
@@ -85,10 +113,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       status: 'Taken',
     );
     if (!mounted) return;
-    setState(() {
-      final idx = _medicines.indexWhere((m) => m.id == med.id);
-      if (idx != -1) _medicines[idx] = updated;
-    });
+    await _loadDashboardData();
+    if (!mounted) return;
     showAppSnack(context, message: '${med.name} marked as taken');
   }
 
@@ -97,8 +123,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final auth = Get.find<AuthController>();
     final takenCount = _medicines.where((m) => m.status == 'Taken').length;
     final missedCount = _medicines.where((m) => m.status == 'Missed').length;
-    final upcomingList = _medicines.where((m) => m.status != 'Taken').toList();
+    final upcomingList =
+        _medicines.where((m) => m.status != 'Taken').toList();
     final progress = _medicines.isEmpty ? 0.0 : takenCount / _medicines.length;
+
+    final histTaken = _history.where((h) => h.isTaken).length;
+    final adherencePercent =
+        _history.isEmpty ? 0 : ((histTaken / _history.length) * 100).round();
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -109,25 +140,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onRefresh: _loadDashboardData,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Top Header Row
                 Row(
                   children: [
                     Builder(
                       builder: (ctx) => IconButton(
-                        icon: const Icon(Icons.menu_rounded, color: AppColors.navy, size: 26),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(
+                          Icons.menu_rounded,
+                          color: AppColors.navy,
+                          size: 25,
+                        ),
                         onPressed: () => Scaffold.of(ctx).openDrawer(),
                         tooltip: 'Open Menu Drawer',
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Obx(() {
                         final rawName = auth.user.value?.fullName ?? '';
-                        final displayName =
-                            rawName.trim().isNotEmpty ? rawName.trim() : 'MediCare User';
+                        final displayName = rawName.trim().isNotEmpty
+                            ? rawName.trim()
+                            : 'MediCare User';
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -135,18 +174,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               _greeting(),
                               style: const TextStyle(
                                 color: AppColors.grey,
-                                fontSize: 13.5,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const SizedBox(height: 2),
                             Text(
                               displayName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: AppColors.navy,
-                                fontSize: 23,
+                                fontSize: 20,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.4,
                               ),
@@ -158,12 +196,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Stack(
                       children: [
                         Container(
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
                             color: AppColors.card,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: AppColors.border),
                           ),
                           child: IconButton(
+                            padding: EdgeInsets.zero,
                             onPressed: () async {
                               await Navigator.push(
                                 context,
@@ -176,6 +217,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             icon: const Icon(
                               Icons.notifications_none_rounded,
                               color: AppColors.navy,
+                              size: 21,
                             ),
                           ),
                         ),
@@ -184,8 +226,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             right: 8,
                             top: 8,
                             child: Container(
-                              width: 9,
-                              height: 9,
+                              width: 8,
+                              height: 8,
                               decoration: const BoxDecoration(
                                 color: AppColors.error,
                                 shape: BoxShape.circle,
@@ -204,15 +246,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             builder: (_) => const ProfileSettingsScreen(),
                           ),
                         ),
-                        child: CircleAvatar(
-                          radius: 22,
-                          backgroundColor: AppColors.blue,
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.blueSoft,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          alignment: Alignment.center,
                           child: Text(
                             _initials(name),
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppColors.blue,
                               fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                              fontSize: 13.5,
                             ),
                           ),
                         ),
@@ -220,7 +268,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     }),
                   ],
                 ),
-                const SizedBox(height: 20),
+
+                const SizedBox(height: 18),
+
+                // Hero Summary Card
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -238,43 +289,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            "Today's Medicine Summary",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  "Today's Medicine\nSummary",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    height: 1.25,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  '${_todayLabel()} • ${_medicines.length} dose${_medicines.length == 1 ? '' : 's'} scheduled',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.88),
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
+                              horizontal: 11,
+                              vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
                               '${(progress * 100).round()}% Done',
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: AppColors.blue,
                                 fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '$takenCount of ${_medicines.length} medicines completed today',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.88),
-                          fontSize: 13,
-                        ),
                       ),
                       const SizedBox(height: 14),
                       ClipRRect(
@@ -282,24 +341,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         child: LinearProgressIndicator(
                           value: progress,
                           minHeight: 8,
-                          backgroundColor: Colors.white.withValues(alpha: 0.24),
-                          valueColor: const AlwaysStoppedAnimation<Color>(AppColors.green),
+                          backgroundColor: Colors.white.withValues(alpha: 0.25),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            AppColors.green,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
                       Row(
                         children: [
-                          _SummaryPill(label: 'Taken', value: '$takenCount'),
+                          _HeroStatCard(
+                            icon: Icons.check_circle_rounded,
+                            iconColor: AppColors.green,
+                            label: 'Taken',
+                            value: '$takenCount',
+                          ),
                           const SizedBox(width: 8),
-                          _SummaryPill(label: 'Upcoming', value: '${upcomingList.length}'),
+                          _HeroStatCard(
+                            icon: Icons.schedule_rounded,
+                            iconColor: AppColors.blue,
+                            label: 'Upcoming',
+                            value: '${upcomingList.length}',
+                          ),
                           const SizedBox(width: 8),
-                          _SummaryPill(label: 'Missed', value: '$missedCount'),
+                          _HeroStatCard(
+                            icon: Icons.error_rounded,
+                            iconColor: AppColors.error,
+                            label: 'Missed',
+                            value: '$missedCount',
+                          ),
                         ],
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
+
+                const SizedBox(height: 20),
+
+                // Upcoming Doses Header
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -332,24 +411,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+
                 if (_isLoading && _medicines.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Center(child: CircularProgressIndicator(color: AppColors.blue)),
+                    child: Center(
+                      child: CircularProgressIndicator(color: AppColors.blue),
+                    ),
                   )
                 else if (upcomingList.isEmpty)
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: appCardDecoration(),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(Icons.verified_rounded, color: AppColors.green, size: 24),
-                        SizedBox(width: 12),
+                        Icon(
+                          _medicines.isEmpty
+                              ? Icons.medication_outlined
+                              : Icons.verified_rounded,
+                          color: _medicines.isEmpty
+                              ? AppColors.blue
+                              : AppColors.green,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'All scheduled medicines are completed for now.',
-                            style: TextStyle(color: AppColors.navy, fontSize: 13.5, fontWeight: FontWeight.w600),
+                            _medicines.isEmpty
+                                ? 'No medicines scheduled yet. Tap Add Medicine below to get started.'
+                                : 'All scheduled medicines are completed for now.',
+                            style: const TextStyle(
+                              color: AppColors.navy,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -368,7 +464,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             await Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => MedicineDetailsScreen(medicine: med),
+                                builder: (_) =>
+                                    MedicineDetailsScreen(medicine: med),
                               ),
                             );
                             _loadDashboardData();
@@ -393,7 +490,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         med.name,
@@ -414,22 +512,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     ],
                                   ),
                                 ),
-                                TextButton(
+                                TextButton.icon(
                                   onPressed: () => _quickTakeMedicine(med),
+                                  icon: const Icon(
+                                    Icons.check_rounded,
+                                    size: 16,
+                                    color: AppColors.green,
+                                  ),
+                                  label: const Text(
+                                    'Take',
+                                    style: TextStyle(
+                                      color: AppColors.green,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
                                   style: TextButton.styleFrom(
                                     backgroundColor: AppColors.greenSoft,
-                                    foregroundColor: AppColors.green,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
                                       vertical: 6,
                                     ),
                                     shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
+                                      borderRadius: BorderRadius.circular(20),
                                     ),
-                                  ),
-                                  child: const Text(
-                                    'Take',
-                                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                                   ),
                                 ),
                               ],
@@ -439,6 +545,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                   ],
+
                 const SizedBox(height: 14),
                 const Text(
                   'Quick Actions',
@@ -455,22 +562,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   crossAxisCount: 2,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 1.08,
+                  childAspectRatio: 1.15,
                   children: [
                     _dashboardCard(
                       icon: Icons.add_circle_outline_rounded,
                       title: 'Add Medicine',
-                      subtitle: 'Smart schedule',
+                      subtitle: 'New schedule',
                       color: AppColors.green,
                       softColor: AppColors.greenSoft,
                       onTap: () async {
                         final added = await Navigator.push<MedicineReminder>(
                           context,
-                          MaterialPageRoute(builder: (_) => const AddMedicineScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => const AddMedicineScreen(),
+                          ),
                         );
                         if (added != null) {
-                          await MedicineRemindersScreen.saveReminderToFirestore(added);
-                          MedicineRemindersScreen.reminders.add(added);
+                          await MedicineRemindersScreen.saveReminderToFirestore(
+                            added,
+                          );
                           _loadDashboardData();
                         }
                       },
@@ -478,7 +588,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _dashboardCard(
                       icon: Icons.medication_rounded,
                       title: 'My Medicines',
-                      subtitle: '${_medicines.length} prescriptions',
+                      subtitle:
+                          '${_medicines.length} active med${_medicines.length == 1 ? '' : 's'}',
                       color: AppColors.blue,
                       softColor: AppColors.blueSoft,
                       onTap: () async {
@@ -494,27 +605,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _dashboardCard(
                       icon: Icons.history_rounded,
                       title: 'History',
-                      subtitle: 'Adherence log',
+                      subtitle: _history.isEmpty
+                          ? 'No logs yet'
+                          : '$adherencePercent% adherence',
                       color: const Color(0xFF8B5CF6),
                       softColor: const Color(0xFFF3E8FF),
                       onTap: () async {
                         await Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => const HistoryScreen(),
+                          ),
                         );
                         _loadDashboardData();
                       },
                     ),
                     _dashboardCard(
                       icon: Icons.groups_rounded,
-                      title: 'Family Members',
-                      subtitle: 'Shared care',
+                      title: 'Family Care',
+                      subtitle: '$_familyCount connected',
                       color: const Color(0xFF0EA5E9),
                       softColor: const Color(0xFFE0F2FE),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const FamilyMembersScreen()),
-                      ),
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const FamilyMembersScreen(),
+                          ),
+                        );
+                        _loadDashboardData();
+                      },
                     ),
                   ],
                 ),
@@ -549,13 +669,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 42,
+                  height: 42,
                   decoration: BoxDecoration(
                     color: softColor,
-                    borderRadius: BorderRadius.circular(13),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(icon, size: 24, color: color),
+                  child: Icon(icon, size: 22, color: color),
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -587,37 +707,54 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
-class _SummaryPill extends StatelessWidget {
+class _HeroStatCard extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
   final String label;
   final String value;
 
-  const _SummaryPill({required this.label, required this.value});
+  const _HeroStatCard({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.16),
-          borderRadius: BorderRadius.circular(12),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.9),
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
+            Row(
+              children: [
+                Icon(icon, size: 14, color: iconColor),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.grey,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 4),
             Text(
               value,
               style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
+                color: AppColors.navy,
+                fontSize: 17,
                 fontWeight: FontWeight.w800,
               ),
             ),
