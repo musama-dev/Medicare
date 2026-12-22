@@ -56,14 +56,20 @@ class OneSignalService {
     }
   }
 
-  /// Sets user identity / email tag in OneSignal for targeted push notifications
-  Future<void> setExternalUser(String email) async {
+  /// Sets user identity / email & uid tags in OneSignal for targeted push notifications
+  Future<void> setExternalUser(String email, {String? uid}) async {
     try {
       if (kIsWeb) return;
-      await OneSignal.User.addTagWithKey('email', email);
-      await OneSignal.User.addEmail(email);
+      final resolvedUid = uid ?? FirebaseAuth.instance.currentUser?.uid;
+      if (resolvedUid != null && resolvedUid.isNotEmpty) {
+        await OneSignal.User.addTagWithKey('uid', resolvedUid);
+      }
+      if (email.trim().isNotEmpty) {
+        await OneSignal.User.addTagWithKey('email', email.trim());
+        await OneSignal.User.addEmail(email.trim());
+      }
     } catch (e) {
-      debugPrint('Error setting OneSignal user email: $e');
+      debugPrint('Error setting OneSignal user tags: $e');
     }
   }
 
@@ -74,6 +80,7 @@ class OneSignalService {
     String? medicineId,
     String category = 'Reminders',
     String? targetEmail,
+    String? targetUid,
   }) async {
     await initOneSignal();
 
@@ -108,12 +115,22 @@ class OneSignalService {
         'app_id': oneSignalAppId,
         'headings': {'en': title},
         'contents': {'en': body},
+        'priority': 10,
         'data': {
           'medicineId': medicineId ?? '',
           'category': category,
         },
       };
-      if (targetEmail != null && targetEmail.trim().isNotEmpty) {
+      if (targetUid != null && targetUid.trim().isNotEmpty) {
+        payload['filters'] = [
+          {
+            'field': 'tag',
+            'key': 'uid',
+            'relation': '=',
+            'value': targetUid.trim(),
+          }
+        ];
+      } else if (targetEmail != null && targetEmail.trim().isNotEmpty) {
         payload['filters'] = [
           {
             'field': 'tag',
@@ -179,12 +196,13 @@ class OneSignalService {
       time: time,
     );
 
-    // Send OneSignal Push Notification targeted to Caretaker's email tag
+    // Send OneSignal Push Notification targeted to Caretaker's uid or email tag
     await sendMedicinePushNotification(
       title: 'Caregiver Alert: $userName Medicine Time',
       body: 'Kindly remind $userName to take $medicineName ($dosage) scheduled for $time',
       category: 'Family',
       targetEmail: caretakerEmail,
+      targetUid: caretaker.linkedUid,
     );
   }
 

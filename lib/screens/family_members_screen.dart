@@ -6,6 +6,7 @@ import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/email_service.dart';
 import '../services/firestore_service.dart';
+import '../services/notification_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'add_medicine_screen.dart';
 import 'app_widgets.dart';
@@ -1065,6 +1066,8 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                             if (added != null) {
                               await FirestoreService.instance
                                   .saveMedicine(added);
+                              await NotificationService()
+                                  .scheduleMedicineAlarms(added);
                               if (!mounted) return;
                               showAppSnack(
                                 this.context,

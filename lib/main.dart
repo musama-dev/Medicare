@@ -9,6 +9,7 @@ import 'bindings/initial_binding.dart';
 import 'routes/app_pages.dart';
 import 'routes/app_routes.dart';
 import 'screens/app_widgets.dart';
+import 'services/notification_service.dart';
 import 'services/onesignal_service.dart';
 
 Future<void> main() async {
@@ -19,6 +20,7 @@ Future<void> main() async {
   );
 
   await GetStorage.init();
+  await NotificationService().initNotification();
   await OneSignalService().initOneSignal();
 
   // Initialize Global Singletons & Auth Binding

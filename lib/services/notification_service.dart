@@ -11,6 +11,11 @@ import '../screens/medicine_details_screen.dart';
 import '../screens/notification_settings_screen.dart';
 import 'firestore_service.dart';
 
+@pragma('vm:entry-point')
+void notificationTapBackground(NotificationResponse notificationResponse) {
+  debugPrint('Background notification action: ${notificationResponse.actionId}');
+}
+
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
@@ -28,6 +33,7 @@ class NotificationService {
     if (_isInitialized) return;
 
     tz.initializeTimeZones();
+    _configureLocalTimeZone();
 
     const AndroidInitializationSettings androidInitializationSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -48,6 +54,7 @@ class NotificationService {
     await _notificationsPlugin.initialize(
       initializationSettings,
       onDidReceiveNotificationResponse: _handleNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
 
     final androidImplementation =
@@ -55,11 +62,84 @@ class NotificationService {
             AndroidFlutterLocalNotificationsPlugin>();
 
     if (androidImplementation != null) {
-      await androidImplementation.requestNotificationsPermission();
-      await androidImplementation.requestExactAlarmsPermission();
+      await androidImplementation.createNotificationChannel(
+        AndroidNotificationChannel(
+          'medicine_alarm_tune_channel',
+          'Medicine Alarms (With Tune)',
+          description:
+              'Insistent alarm ringtone & full-screen alerts for scheduled medicines',
+          importance: Importance.max,
+          playSound: true,
+          sound: const UriAndroidNotificationSound(
+            'content://settings/system/alarm_alert',
+          ),
+          enableVibration: true,
+          vibrationPattern: Int64List.fromList(<int>[0, 600, 300, 600, 300, 800]),
+          audioAttributesUsage: AudioAttributesUsage.alarm,
+        ),
+      );
+
+      await androidImplementation.createNotificationChannel(
+        const AndroidNotificationChannel(
+          'medicine_updates_channel',
+          'Medicine & Care Updates',
+          description:
+              'Missed dose check-ins and family care sync notifications',
+          importance: Importance.high,
+          playSound: true,
+          enableVibration: true,
+        ),
+      );
     }
 
     _isInitialized = true;
+  }
+
+  /// Must be called after an Activity is attached (e.g. from DashboardScreen)
+  /// so Android 13+ POST_NOTIFICATIONS & exact-alarm dialogs can actually show.
+  Future<bool> ensurePermissions() async {
+    if (kIsWeb) return true;
+    await initNotification();
+    final androidImplementation =
+        _notificationsPlugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImplementation == null) return true;
+
+    try {
+      final enabled = await androidImplementation.areNotificationsEnabled();
+      if (enabled != true) {
+        await androidImplementation.requestNotificationsPermission();
+      }
+    } catch (e) {
+      debugPrint('Notification permission request error: $e');
+    }
+
+    try {
+      final canExact =
+          await androidImplementation.canScheduleExactNotifications();
+      if (canExact != true) {
+        await androidImplementation.requestExactAlarmsPermission();
+      }
+    } catch (e) {
+      debugPrint('Exact alarm permission request error: $e');
+    }
+
+    return (await androidImplementation.areNotificationsEnabled()) ?? true;
+  }
+
+  void _configureLocalTimeZone() {
+    try {
+      final now = DateTime.now();
+      final offsetMs = now.timeZoneOffset.inMilliseconds;
+      for (final entry in tz.timeZoneDatabase.locations.entries) {
+        if (entry.value.currentTimeZone.offset == offsetMs) {
+          tz.setLocalLocation(entry.value);
+          return;
+        }
+      }
+    } catch (e) {
+      debugPrint('Timezone config fallback to UTC: $e');
+    }
   }
 
   Future<void> _handleNotificationResponse(
@@ -269,15 +349,15 @@ class NotificationService {
 
     for (var i = 0; i < times.length; i++) {
       final parsed = MedicineReminder.parseTimeString(times[i]);
-      var target = DateTime(
+      var exactTarget = DateTime(
         now.year,
         now.month,
         now.day,
         parsed.hour,
         parsed.minute,
-      ).subtract(Duration(minutes: leadMinutes));
-      if (!target.isAfter(now)) {
-        target = target.add(const Duration(days: 1));
+      );
+      if (!exactTarget.isAfter(now)) {
+        exactTarget = exactTarget.add(const Duration(days: 1));
       }
 
       final title = '💊 Medicine Alarm: ${item.name}';
@@ -289,19 +369,37 @@ class NotificationService {
         'body': body,
       });
 
+      // 1. Main exact-time Medicine Alarm (rings with alarm tune even when app is closed)
       final notifId = ('${item.id}_$i').hashCode.abs() % 100000;
       await scheduleNotification(
         id: notifId,
         title: title,
         body: body,
-        scheduledDate: target,
+        scheduledDate: exactTarget,
         payload: payload,
         matchDateTimeComponents: repeatComponent,
       );
 
-      // Schedule polite 30-min Missed Dose follow-up check if enabled
+      // 2. Optional early lead-time reminder (only if still in the future)
+      if (leadMinutes > 0) {
+        final earlyTarget = exactTarget.subtract(Duration(minutes: leadMinutes));
+        if (earlyTarget.isAfter(now)) {
+          final leadId = ('lead_${item.id}_$i').hashCode.abs() % 100000;
+          await scheduleNotification(
+            id: leadId,
+            title: '🔔 Upcoming in $leadMinutes min: ${item.name}',
+            body:
+                '${item.dosage} (${item.type}) due at ${times[i]} for ${item.familyMemberName ?? 'Myself'}.',
+            scheduledDate: earlyTarget,
+            payload: payload,
+            useAlarmStyle: false,
+          );
+        }
+      }
+
+      // 3. Polite 30-min Missed Dose follow-up check if enabled
       if (prefs.missedAlerts) {
-        final missedTime = target.add(Duration(minutes: leadMinutes + 30));
+        final missedTime = exactTarget.add(const Duration(minutes: 30));
         final missedId = ('missed_${item.id}_$i').hashCode.abs() % 100000;
         await scheduleNotification(
           id: missedId,
@@ -328,6 +426,8 @@ class NotificationService {
     for (var i = 0; i < 6; i++) {
       final notifId = ('${medicineId}_$i').hashCode.abs() % 100000;
       await cancelNotification(notifId);
+      final leadId = ('lead_${medicineId}_$i').hashCode.abs() % 100000;
+      await cancelNotification(leadId);
       final missedId = ('missed_${medicineId}_$i').hashCode.abs() % 100000;
       await cancelNotification(missedId);
     }
@@ -532,6 +632,7 @@ class NotificationService {
     String? payload,
   }) async {
     await initNotification();
+    await ensurePermissions();
     await _notificationsPlugin.show(
       id,
       title,
@@ -565,6 +666,10 @@ class NotificationService {
         ? _notificationDetails(title: title, bigText: body)
         : _quietUpdateDetails(title: title, bigText: body);
 
+    final preferredMode = useAlarmStyle
+        ? AndroidScheduleMode.alarmClock
+        : AndroidScheduleMode.exactAllowWhileIdle;
+
     try {
       await _notificationsPlugin.zonedSchedule(
         id,
@@ -572,25 +677,42 @@ class NotificationService {
         body,
         tzScheduledDate,
         details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: preferredMode,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
         matchDateTimeComponents: matchDateTimeComponents,
         payload: payload,
       );
     } catch (e) {
-      await _notificationsPlugin.zonedSchedule(
-        id,
-        title,
-        body,
-        tzScheduledDate,
-        details,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        matchDateTimeComponents: matchDateTimeComponents,
-        payload: payload,
-      );
+      debugPrint('Primary schedule ($preferredMode) failed: $e');
+      try {
+        await _notificationsPlugin.zonedSchedule(
+          id,
+          title,
+          body,
+          tzScheduledDate,
+          details,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: matchDateTimeComponents,
+          payload: payload,
+        );
+      } catch (e2) {
+        debugPrint('Exact schedule fallback failed: $e2');
+        await _notificationsPlugin.zonedSchedule(
+          id,
+          title,
+          body,
+          tzScheduledDate,
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: matchDateTimeComponents,
+          payload: payload,
+        );
+      }
     }
   }
 

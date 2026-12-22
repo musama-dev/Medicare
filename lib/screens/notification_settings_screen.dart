@@ -263,6 +263,20 @@ class _NotificationSettingsScreenState
               height: 50,
               child: OutlinedButton.icon(
                 onPressed: () async {
+                  final granted =
+                      await NotificationService().ensurePermissions();
+                  if (!granted) {
+                    if (!context.mounted) return;
+                    showAppSnack(
+                      context,
+                      message:
+                          'Please allow Notifications in Android Settings for MediCare',
+                      backgroundColor: AppColors.error,
+                      icon: Icons.notifications_off_rounded,
+                      iconColor: Colors.white,
+                    );
+                    return;
+                  }
                   final meds = await FirestoreService.instance.getMedicines();
                   await NotificationService().showTestMedicineAlarm(
                     sample: meds.isNotEmpty ? meds.first : null,

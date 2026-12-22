@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get_storage/get_storage.dart';
 import '../models/medicine_models.dart';
 import 'notification_service.dart';
+import 'onesignal_service.dart';
 
 class FirestoreService {
   FirestoreService._();
@@ -208,6 +209,15 @@ class FirestoreService {
                 createdAt: DateTime.now(),
               ).toMap(),
             );
+
+        await OneSignalService().sendMedicinePushNotification(
+          title: '💊 New Medicine Scheduled',
+          body:
+              '$senderName scheduled ${medicine.name} (${medicine.dosage}) at ${medicine.time}. Open app to sync alarm.',
+          medicineId: medicine.id,
+          category: 'Reminders',
+          targetUid: linkedUid,
+        );
       } catch (e) {
         debugPrint('Mirror medicine to linked member skipped: $e');
       }
@@ -562,6 +572,26 @@ class FirestoreService {
         .doc(targetMemberId)
         .set(memberProfile.toMap(), SetOptions(merge: true));
 
+    final ownerName = (data['ownerName'] as String?)?.trim().isNotEmpty == true
+        ? (data['ownerName'] as String).trim()
+        : 'Caregiver';
+    final ownerEmail = (data['ownerEmail'] as String?) ?? '';
+
+    // 2b. Save inviter in acceptor's own family_members so acceptor sees who invited them
+    final inviterProfile = FamilyMember(
+      ownerName,
+      'Caregiver (Invited You)',
+      FamilyMember.colorForRelation('Caregiver'),
+      id: 'inviter_$ownerUid',
+      email: ownerEmail,
+      accessRole: accessRole,
+      sharedReminders: true,
+      inviteCode: code,
+      linkedUid: ownerUid,
+      isConnected: true,
+    );
+    await saveFamilyMember(inviterProfile);
+
     // 3. Copy acceptor's existing medicines & history into owner's care workspace
     final acceptorMedsSnap = await _db
         .collection('users')
@@ -611,7 +641,23 @@ class FirestoreService {
           ).toMap(),
         );
 
-    return data['ownerName'] as String? ?? 'Caregiver';
+    // 4b. Notify acceptor in their Notification Center
+    await _db
+        .collection('users')
+        .doc(acceptor.uid)
+        .collection('notifications')
+        .add(
+          AppNotificationItem(
+            id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
+            title: 'Connected with $ownerName',
+            body:
+                'You joined $ownerName\'s family care circle ($accessRole). Your medicines & reminders are synced.',
+            category: 'Family',
+            createdAt: DateTime.now(),
+          ).toMap(),
+        );
+
+    return ownerName;
   }
 
   Future<int> syncConnectedMemberData(FamilyMember member) async {

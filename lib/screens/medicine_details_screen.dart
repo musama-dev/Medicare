@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../controllers/auth_controller.dart';
 import '../models/medicine_models.dart';
 import '../services/firestore_service.dart';
+import '../services/notification_service.dart';
 import 'add_medicine_screen.dart';
 import 'app_widgets.dart';
 
@@ -109,6 +110,7 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
     );
     if (edited == null) return;
     await FirestoreService.instance.saveMedicine(edited);
+    await NotificationService().scheduleMedicineAlarms(edited);
     if (!mounted) return;
     setState(() => _medicine = edited);
     showAppSnack(context, message: '${edited.name} schedule updated');

@@ -49,6 +49,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService().ensurePermissions();
+    });
     _loadDashboardData();
     FirestoreService.instance.startRealtimeMedicineSync(
       onChanged: (meds) {
