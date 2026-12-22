@@ -613,12 +613,19 @@ class FirestoreService {
     final ownerMedsRef =
         _db.collection('users').doc(ownerUid).collection('medicines');
 
+    var syncedMedCount = 0;
     for (final doc in acceptorMedsSnap.docs) {
-      final med = MedicineReminder.fromMap(doc.data(), doc.id).copyWith(
+      final parsed = MedicineReminder.fromMap(doc.data(), doc.id);
+      // Only sync acceptor's own personal medicines, never third-party family members' data
+      if (parsed.familyMemberId != null && parsed.familyMemberId!.isNotEmpty) {
+        continue;
+      }
+      final med = parsed.copyWith(
         familyMemberId: targetMemberId,
         familyMemberName: acceptorName,
       );
       await ownerMedsRef.doc(doc.id).set(med.toMap(), SetOptions(merge: true));
+      syncedMedCount++;
     }
 
     final acceptorHistSnap = await _db
@@ -631,6 +638,12 @@ class FirestoreService {
 
     for (final doc in acceptorHistSnap.docs) {
       final hist = MedicineHistory.fromMap(doc.data(), doc.id);
+      final histMember = hist.familyMemberName?.trim() ?? '';
+      if (histMember.isNotEmpty &&
+          histMember != 'Myself' &&
+          histMember != acceptorName) {
+        continue;
+      }
       await ownerHistRef.doc(doc.id).set({
         ...hist.toMap(),
         'familyMemberName': acceptorName,
@@ -647,7 +660,7 @@ class FirestoreService {
             id: DateTime.now().millisecondsSinceEpoch.toString(),
             title: 'Family Care Synced',
             body:
-                '$acceptorName accepted your invitation ($accessRole). ${acceptorMedsSnap.docs.length} medicine(s) synced.',
+                '$acceptorName accepted your invitation ($accessRole). $syncedMedCount medicine(s) synced.',
             category: 'Family',
             createdAt: DateTime.now(),
           ).toMap(),
@@ -687,12 +700,19 @@ class FirestoreService {
     final ownerMedsRef = _medicinesRef;
     if (ownerMedsRef == null) return 0;
 
+    var syncedCount = 0;
     for (final doc in memberMedsSnap.docs) {
-      final med = MedicineReminder.fromMap(doc.data(), doc.id).copyWith(
+      final parsed = MedicineReminder.fromMap(doc.data(), doc.id);
+      // Only sync this member's own personal medicines, never third-party members' data
+      if (parsed.familyMemberId != null && parsed.familyMemberId!.isNotEmpty) {
+        continue;
+      }
+      final med = parsed.copyWith(
         familyMemberId: member.id,
         familyMemberName: member.name,
       );
       await ownerMedsRef.doc(doc.id).set(med.toMap(), SetOptions(merge: true));
+      syncedCount++;
     }
 
     final memberHistSnap = await _db
@@ -704,6 +724,12 @@ class FirestoreService {
     if (ownerHistRef != null) {
       for (final doc in memberHistSnap.docs) {
         final hist = MedicineHistory.fromMap(doc.data(), doc.id);
+        final histMember = hist.familyMemberName?.trim() ?? '';
+        if (histMember.isNotEmpty &&
+            histMember != 'Myself' &&
+            histMember != member.name) {
+          continue;
+        }
         await ownerHistRef.doc(doc.id).set({
           ...hist.toMap(),
           'familyMemberName': member.name,
@@ -711,7 +737,7 @@ class FirestoreService {
       }
     }
 
-    return memberMedsSnap.docs.length;
+    return syncedCount;
   }
 
   // --- Notifications ---
