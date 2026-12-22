@@ -1,14 +1,55 @@
 import 'package:flutter/material.dart';
+import 'package:get_storage/get_storage.dart';
 import 'app_widgets.dart';
 
 class NotificationPreferences {
-  bool oneSignalPush = true;
-  bool medicine = true;
-  bool missedAlerts = true;
-  bool family = true;
-  bool health = true;
+  static const String _storageKey = 'notification_preferences';
 
-  bool get masterEnabled => oneSignalPush && (medicine || missedAlerts || family || health);
+  bool oneSignalPush;
+  bool medicine;
+  bool missedAlerts;
+  bool family;
+  bool health;
+  int leadTimeMinutes;
+
+  NotificationPreferences({
+    this.oneSignalPush = true,
+    this.medicine = true,
+    this.missedAlerts = true,
+    this.family = true,
+    this.health = true,
+    this.leadTimeMinutes = 10,
+  });
+
+  bool get masterEnabled =>
+      oneSignalPush && (medicine || missedAlerts || family || health);
+
+  void load() {
+    try {
+      final raw = GetStorage().read(_storageKey);
+      if (raw is Map) {
+        oneSignalPush = (raw['oneSignalPush'] as bool?) ?? true;
+        medicine = (raw['medicine'] as bool?) ?? true;
+        missedAlerts = (raw['missedAlerts'] as bool?) ?? true;
+        family = (raw['family'] as bool?) ?? true;
+        health = (raw['health'] as bool?) ?? true;
+        leadTimeMinutes = (raw['leadTimeMinutes'] as int?) ?? 10;
+      }
+    } catch (_) {}
+  }
+
+  void save() {
+    try {
+      GetStorage().write(_storageKey, {
+        'oneSignalPush': oneSignalPush,
+        'medicine': medicine,
+        'missedAlerts': missedAlerts,
+        'family': family,
+        'health': health,
+        'leadTimeMinutes': leadTimeMinutes,
+      });
+    } catch (_) {}
+  }
 
   void setAll(bool value) {
     oneSignalPush = value;
@@ -16,11 +57,13 @@ class NotificationPreferences {
     missedAlerts = value;
     family = value;
     health = value;
+    save();
   }
 }
 
 class NotificationSettingsScreen extends StatefulWidget {
-  static final NotificationPreferences preferences = NotificationPreferences();
+  static final NotificationPreferences preferences =
+      NotificationPreferences()..load();
 
   const NotificationSettingsScreen({super.key});
 
@@ -39,11 +82,21 @@ class NotificationSettingsScreen extends StatefulWidget {
   }
 
   @override
-  State<NotificationSettingsScreen> createState() => _NotificationSettingsScreenState();
+  State<NotificationSettingsScreen> createState() =>
+      _NotificationSettingsScreenState();
 }
 
-class _NotificationSettingsScreenState extends State<NotificationSettingsScreen> {
+class _NotificationSettingsScreenState
+    extends State<NotificationSettingsScreen> {
+  static const _leadTimes = [5, 10, 15, 30];
+
   NotificationPreferences get _prefs => NotificationSettingsScreen.preferences;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefs.load();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,35 +108,149 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           children: [
             _PrefTile(
-              icon: Icons.notifications_active_rounded,
+              icon: Icons.notifications_active_outlined,
+              iconColor: AppColors.blue,
+              iconBg: AppColors.blueSoft,
               title: 'OneSignal Push Notifications',
-              subtitle: 'Receive real-time push alerts on this device',
+              subtitle: 'Master switch for all mobile push alerts',
               value: _prefs.oneSignalPush,
               onChanged: (v) => setState(() => _prefs.setAll(v)),
             ),
             const SizedBox(height: 12),
             _PrefTile(
-              icon: Icons.medication_rounded,
+              icon: Icons.alarm_rounded,
+              iconColor: AppColors.green,
+              iconBg: AppColors.greenSoft,
               title: 'Medicine Reminders',
-              subtitle: 'Alerts when scheduled doses are due',
+              subtitle:
+                  'Alert ${_prefs.leadTimeMinutes} minutes before scheduled doses',
               value: _prefs.medicine,
-              onChanged: (v) => setState(() => _prefs.medicine = v),
+              onChanged: (v) => setState(() {
+                _prefs.medicine = v;
+                _prefs.save();
+              }),
             ),
             const SizedBox(height: 12),
             _PrefTile(
-              icon: Icons.warning_amber_rounded,
+              icon: Icons.notification_important_outlined,
+              iconColor: AppColors.error,
+              iconBg: AppColors.errorSoft,
               title: 'Missed Dose Alerts',
-              subtitle: 'Follow-up push alerts for missed medications',
+              subtitle: 'Follow-up reminder if a dose is overdue',
               value: _prefs.missedAlerts,
-              onChanged: (v) => setState(() => _prefs.missedAlerts = v),
+              onChanged: (v) => setState(() {
+                _prefs.missedAlerts = v;
+                _prefs.save();
+              }),
             ),
             const SizedBox(height: 12),
             _PrefTile(
-              icon: Icons.groups_rounded,
+              icon: Icons.groups_outlined,
+              iconColor: AppColors.blue,
+              iconBg: AppColors.blueSoft,
               title: 'Family Care Updates',
-              subtitle: 'Shared reminders and caregiver activity',
+              subtitle: 'Caregiver activity and shared schedule changes',
               value: _prefs.family,
-              onChanged: (v) => setState(() => _prefs.family = v),
+              onChanged: (v) => setState(() {
+                _prefs.family = v;
+                _prefs.save();
+              }),
+            ),
+            const SizedBox(height: 12),
+
+            // Reminder Lead Time Card
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: appCardDecoration(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.warningSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.schedule_rounded,
+                          color: AppColors.warning,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Reminder Lead Time',
+                              style: TextStyle(
+                                color: AppColors.navy,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'How early to notify before each dose',
+                              style: TextStyle(
+                                color: AppColors.grey,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      for (final mins in _leadTimes) ...[
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setState(() {
+                              _prefs.leadTimeMinutes = mins;
+                              _prefs.save();
+                            }),
+                            child: Container(
+                              margin: EdgeInsets.only(
+                                right: mins == _leadTimes.last ? 0 : 8,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: _prefs.leadTimeMinutes == mins
+                                    ? AppColors.blue
+                                    : AppColors.bg,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: _prefs.leadTimeMinutes == mins
+                                      ? AppColors.blue
+                                      : AppColors.border,
+                                ),
+                              ),
+                              child: Text(
+                                '$mins min',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: _prefs.leadTimeMinutes == mins
+                                      ? Colors.white
+                                      : AppColors.navy,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -94,6 +261,8 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
 
 class _PrefTile extends StatelessWidget {
   final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
   final String title;
   final String subtitle;
   final bool value;
@@ -101,6 +270,8 @@ class _PrefTile extends StatelessWidget {
 
   const _PrefTile({
     required this.icon,
+    required this.iconColor,
+    required this.iconBg,
     required this.title,
     required this.subtitle,
     required this.value,
@@ -110,16 +281,20 @@ class _PrefTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       decoration: appCardDecoration(),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 21,
-            backgroundColor: AppColors.blueSoft,
-            child: Icon(icon, color: AppColors.blue, size: 20),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: iconColor, size: 20),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -128,12 +303,18 @@ class _PrefTile extends StatelessWidget {
                   title,
                   style: const TextStyle(
                     color: AppColors.navy,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(subtitle, style: const TextStyle(color: AppColors.grey, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    color: AppColors.grey,
+                    fontSize: 12.5,
+                  ),
+                ),
               ],
             ),
           ),
@@ -144,7 +325,8 @@ class _PrefTile extends StatelessWidget {
             activeTrackColor: AppColors.blue,
             inactiveThumbColor: Colors.white,
             inactiveTrackColor: const Color(0xFFCBD5E1),
-            trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+            trackOutlineColor:
+                const WidgetStatePropertyAll(Colors.transparent),
           ),
         ],
       ),

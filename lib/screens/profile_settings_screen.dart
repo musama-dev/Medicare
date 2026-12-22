@@ -1,12 +1,14 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 import '../controllers/auth_controller.dart';
 import '../models/user_model.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'app_widgets.dart';
+import 'change_password_screen.dart';
 import 'notification_settings_screen.dart';
 import 'notifications_screen.dart';
 
@@ -29,13 +31,27 @@ class ProfileSettingsScreen extends StatefulWidget {
 }
 
 class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
+  static const String _shareCaregiversKey = 'share_with_caregivers';
+  static const String _privacyLockKey = 'privacy_lock_enabled';
+
+  final GetStorage _storage = GetStorage();
   bool _shareWithCaregivers = true;
   bool _appLock = false;
 
   NotificationPreferences get _prefs => NotificationSettingsScreen.preferences;
 
+  @override
+  void initState() {
+    super.initState();
+    _prefs.load();
+    _shareWithCaregivers =
+        (_storage.read(_shareCaregiversKey) as bool?) ?? true;
+    _appLock = (_storage.read(_privacyLockKey) as bool?) ?? false;
+  }
+
   String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts =
+        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return 'MC';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return (parts.first[0] + parts.last[0]).toUpperCase();
@@ -79,15 +95,23 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               const SizedBox(height: 16),
               const Text(
                 'Edit Profile',
-                style: TextStyle(color: AppColors.navy, fontSize: 18, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  color: AppColors.navy,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 16),
               LabeledFormField(
                 label: 'Full Name',
                 child: TextFormField(
                   controller: nameCtrl,
-                  decoration: appInputDecoration('Enter full name', Icons.person_outline_rounded),
-                  validator: (v) => v == null || v.trim().isEmpty ? 'Name is required' : null,
+                  decoration: appInputDecoration(
+                    'Enter full name',
+                    Icons.person_outline_rounded,
+                  ),
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Name is required' : null,
                 ),
               ),
               const SizedBox(height: 18),
@@ -99,11 +123,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     final trimmed = nameCtrl.text.trim();
                     await FirestoreService.instance.updateUserName(trimmed);
                     if (currentUser != null) {
-                      controller.user.value = UserModel(
+                      final updatedUser = UserModel(
                         uid: currentUser.uid,
                         fullName: trimmed,
                         email: currentUser.email,
                       );
+                      controller.user.value = updatedUser;
+                      await _storage.write('user', updatedUser.toMap());
                     }
                     if (!mounted || !sheetCtx.mounted) return;
                     Navigator.pop(sheetCtx);
@@ -113,181 +139,17 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     backgroundColor: AppColors.blue,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
-                  child: const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.w600)),
+                  child: const Text(
+                    'Save Changes',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openChangePasswordSheet() {
-    final formKey = GlobalKey<FormState>();
-    final currentCtrl = TextEditingController();
-    final newCtrl = TextEditingController();
-    final confirmCtrl = TextEditingController();
-    bool hideCurrent = true;
-    bool hideNew = true;
-    bool submitting = false;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (context, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            14,
-            20,
-            MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
-          ),
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Change Password',
-                    style: TextStyle(
-                      color: AppColors.navy,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Update your MediCare account password securely.',
-                    style: TextStyle(color: AppColors.grey, fontSize: 13),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: currentCtrl,
-                    obscureText: hideCurrent,
-                    decoration: appInputDecoration(
-                      'Current password',
-                      Icons.lock_outline_rounded,
-                      suffix: IconButton(
-                        icon: Icon(
-                          hideCurrent
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          color: AppColors.grey,
-                        ),
-                        onPressed: () => setModalState(() => hideCurrent = !hideCurrent),
-                      ),
-                    ),
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Enter current password' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: newCtrl,
-                    obscureText: hideNew,
-                    decoration: appInputDecoration(
-                      'New password (min 6 chars)',
-                      Icons.lock_reset_rounded,
-                      suffix: IconButton(
-                        icon: Icon(
-                          hideNew ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                          color: AppColors.grey,
-                        ),
-                        onPressed: () => setModalState(() => hideNew = !hideNew),
-                      ),
-                    ),
-                    validator: (v) =>
-                        v == null || v.length < 6 ? 'Minimum 6 characters required' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: confirmCtrl,
-                    obscureText: hideNew,
-                    decoration: appInputDecoration(
-                      'Confirm new password',
-                      Icons.check_circle_outline_rounded,
-                    ),
-                    validator: (v) =>
-                        v != newCtrl.text ? 'Passwords do not match' : null,
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: submitting
-                          ? null
-                          : () async {
-                              if (!formKey.currentState!.validate()) return;
-                              setModalState(() => submitting = true);
-                              try {
-                                final user = FirebaseAuth.instance.currentUser;
-                                if (user != null && user.email != null) {
-                                  final cred = EmailAuthProvider.credential(
-                                    email: user.email!,
-                                    password: currentCtrl.text,
-                                  );
-                                  await user.reauthenticateWithCredential(cred);
-                                  await user.updatePassword(newCtrl.text);
-                                }
-                                if (!sheetCtx.mounted || !mounted) return;
-                                Navigator.pop(sheetCtx);
-                                showAppSnack(this.context, message: 'Password updated successfully');
-                              } on FirebaseAuthException catch (e) {
-                                if (mounted) {
-                                  showAppSnack(
-                                    this.context,
-                                    message: e.message ?? 'Could not update password',
-                                    backgroundColor: AppColors.error,
-                                    icon: Icons.error_outline_rounded,
-                                    iconColor: Colors.white,
-                                  );
-                                }
-                              } finally {
-                                if (sheetCtx.mounted) {
-                                  setModalState(() => submitting = false);
-                                }
-                              }
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.blue,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      child: submitting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2.2,
-                              ),
-                            )
-                          : const Text('Update Password', style: TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
@@ -319,7 +181,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             child: const Text('Logout'),
           ),
@@ -347,24 +211,30 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           children: [
+            // User Profile Card
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               decoration: appCardDecoration(),
               child: Obx(() {
                 final user = controller.user.value;
-                final fullName = user?.fullName.isNotEmpty == true ? user!.fullName : 'MediCare User';
-                final email = user?.email ?? FirebaseAuth.instance.currentUser?.email ?? '';
+                final fullName = user?.fullName.isNotEmpty == true
+                    ? user!.fullName
+                    : (FirebaseAuth.instance.currentUser?.displayName ??
+                        'MediCare User');
+                final email = user?.email ??
+                    FirebaseAuth.instance.currentUser?.email ??
+                    '';
 
                 return Row(
                   children: [
                     CircleAvatar(
-                      radius: 30,
-                      backgroundColor: AppColors.blueSoft,
+                      radius: 28,
+                      backgroundColor: AppColors.blue,
                       child: Text(
                         _initials(fullName),
                         style: const TextStyle(
-                          color: AppColors.blue,
-                          fontSize: 19,
+                          color: Colors.white,
+                          fontSize: 18,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -378,30 +248,76 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                             fullName,
                             style: const TextStyle(
                               color: AppColors.navy,
-                              fontSize: 17,
+                              fontSize: 16.5,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             email,
-                            style: const TextStyle(color: AppColors.grey, fontSize: 13),
+                            style: const TextStyle(
+                              color: AppColors.grey,
+                              fontSize: 12.5,
+                            ),
                           ),
                           const SizedBox(height: 6),
-                          const StatusPill(status: 'Synced with Cloud'),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.greenSoft,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.cloud_done_outlined,
+                                  size: 13,
+                                  color: AppColors.green,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Synced with Cloud',
+                                  style: TextStyle(
+                                    color: AppColors.green,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => _openEditProfileSheet(controller),
-                      tooltip: 'Edit Profile',
-                      icon: const Icon(Icons.edit_outlined, color: AppColors.blue),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.bg,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: IconButton(
+                        padding: EdgeInsets.zero,
+                        onPressed: () => _openEditProfileSheet(controller),
+                        tooltip: 'Edit Profile',
+                        icon: const Icon(
+                          Icons.edit_outlined,
+                          color: AppColors.navy,
+                          size: 17,
+                        ),
+                      ),
                     ),
                   ],
                 );
               }),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
+
             const _SectionLabel('NOTIFICATION PREFERENCES'),
             const SizedBox(height: 8),
             Container(
@@ -409,42 +325,48 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               child: Column(
                 children: [
                   _SwitchRow(
-                    icon: Icons.notifications_active_outlined,
                     title: 'OneSignal Push Alerts',
-                    subtitle: 'Push notifications on this device',
                     value: _prefs.oneSignalPush,
-                    onChanged: (v) => setState(() => _prefs.oneSignalPush = v),
+                    onChanged: (v) => setState(() {
+                      _prefs.oneSignalPush = v;
+                      _prefs.save();
+                    }),
                   ),
                   const Divider(height: 1, color: AppColors.border),
                   _SwitchRow(
-                    icon: Icons.medication_outlined,
                     title: 'Medicine Reminders',
-                    subtitle: 'Scheduled dose reminders',
                     value: _prefs.medicine,
-                    onChanged: (v) => setState(() => _prefs.medicine = v),
+                    onChanged: (v) => setState(() {
+                      _prefs.medicine = v;
+                      _prefs.save();
+                    }),
                   ),
                   const Divider(height: 1, color: AppColors.border),
                   _SwitchRow(
-                    icon: Icons.warning_amber_rounded,
                     title: 'Missed Dose Alerts',
-                    subtitle: 'Follow-up alert if a dose is missed',
                     value: _prefs.missedAlerts,
-                    onChanged: (v) => setState(() => _prefs.missedAlerts = v),
+                    onChanged: (v) => setState(() {
+                      _prefs.missedAlerts = v;
+                      _prefs.save();
+                    }),
                   ),
                   const Divider(height: 1, color: AppColors.border),
                   SettingsOptionTile(
-                    icon: Icons.notifications_none_rounded,
                     title: 'Open Notification Center',
+                    titleColor: AppColors.blue,
                     onTap: widget.onNotificationTap ??
                         () => Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                              MaterialPageRoute(
+                                builder: (_) => const NotificationsScreen(),
+                              ),
                             ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+
+            const SizedBox(height: 18),
             const _SectionLabel('PRIVACY & ACCOUNT'),
             const SizedBox(height: 8),
             Container(
@@ -452,36 +374,48 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               child: Column(
                 children: [
                   _SwitchRow(
-                    icon: Icons.groups_outlined,
                     title: 'Share Adherence with Caregivers',
-                    subtitle: 'Allow linked family members to view dose updates',
                     value: _shareWithCaregivers,
-                    onChanged: (v) => setState(() => _shareWithCaregivers = v),
+                    onChanged: (v) {
+                      setState(() => _shareWithCaregivers = v);
+                      _storage.write(_shareCaregiversKey, v);
+                    },
                   ),
                   const Divider(height: 1, color: AppColors.border),
                   _SwitchRow(
-                    icon: Icons.verified_user_outlined,
                     title: 'Privacy Lock',
-                    subtitle: 'Require authentication for sensitive logs',
                     value: _appLock,
-                    onChanged: (v) => setState(() => _appLock = v),
+                    onChanged: (v) {
+                      setState(() => _appLock = v);
+                      _storage.write(_privacyLockKey, v);
+                    },
                   ),
                   const Divider(height: 1, color: AppColors.border),
                   SettingsOptionTile(
-                    icon: Icons.lock_outline_rounded,
                     title: 'Change Password',
-                    onTap: widget.onChangePasswordTap ?? _openChangePasswordSheet,
+                    onTap: widget.onChangePasswordTap ??
+                        () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const ChangePasswordScreen(),
+                              ),
+                            ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+
+            const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
-              height: 52,
+              height: 50,
               child: OutlinedButton.icon(
                 onPressed: () => _confirmLogout(controller),
-                icon: const Icon(Icons.logout_rounded, color: AppColors.error, size: 20),
+                icon: const Icon(
+                  Icons.logout_rounded,
+                  color: AppColors.error,
+                  size: 19,
+                ),
                 label: const Text(
                   'Log Out',
                   style: TextStyle(
@@ -491,9 +425,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   ),
                 ),
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: AppColors.errorSoft.withValues(alpha: 0.55),
-                  side: BorderSide(color: AppColors.error.withValues(alpha: 0.3)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  backgroundColor: AppColors.errorSoft.withValues(alpha: 0.65),
+                  side: BorderSide(
+                    color: AppColors.error.withValues(alpha: 0.25),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
               ),
             ),
@@ -527,16 +465,12 @@ class _SectionLabel extends StatelessWidget {
 }
 
 class _SwitchRow extends StatelessWidget {
-  final IconData icon;
   final String title;
-  final String subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   const _SwitchRow({
-    required this.icon,
     required this.title,
-    required this.subtitle,
     required this.value,
     required this.onChanged,
   });
@@ -544,26 +478,17 @@ class _SwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.grey, size: 22),
-          const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppColors.navy,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: AppColors.grey, fontSize: 12.5)),
-              ],
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: AppColors.navy,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           Switch(
@@ -573,7 +498,8 @@ class _SwitchRow extends StatelessWidget {
             activeTrackColor: AppColors.blue,
             inactiveThumbColor: Colors.white,
             inactiveTrackColor: const Color(0xFFCBD5E1),
-            trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+            trackOutlineColor:
+                const WidgetStatePropertyAll(Colors.transparent),
           ),
         ],
       ),
@@ -582,14 +508,16 @@ class _SwitchRow extends StatelessWidget {
 }
 
 class SettingsOptionTile extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
   final String title;
+  final Color? titleColor;
   final VoidCallback? onTap;
 
   const SettingsOptionTile({
     super.key,
-    required this.icon,
+    this.icon,
     required this.title,
+    this.titleColor,
     this.onTap,
   });
 
@@ -599,22 +527,28 @@ class SettingsOptionTile extends StatelessWidget {
       onTap: onTap ?? () {},
       borderRadius: BorderRadius.circular(14),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.grey, size: 22),
-            const SizedBox(width: 14),
+            if (icon != null) ...[
+              Icon(icon, color: AppColors.grey, size: 20),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.navy,
+                style: TextStyle(
+                  color: titleColor ?? AppColors.navy,
                   fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.blue, size: 22),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.grey,
+              size: 20,
+            ),
           ],
         ),
       ),
