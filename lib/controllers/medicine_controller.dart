@@ -78,14 +78,9 @@ class MedicineController extends GetxController {
         target = target.add(const Duration(days: 1));
       }
 
-      // 1. Local timer for in-app trigger
+      // 1. Local timer for in-app alarm dialog + tune
       _timers['${item.id}_$i'] = Timer(target.difference(now), () {
-        Get.snackbar(
-          'Medicine Reminder 💊',
-          'Time to take ${item.name} (${item.dosage})',
-          snackPosition: SnackPosition.TOP,
-          duration: const Duration(seconds: 5),
-        );
+        NotificationService().showInAppAlarmDialog(item);
 
         // Trigger OneSignal Push & Caretaker Email Alert
         OneSignalService().triggerMedicineTimeAlerts(item: item);

@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/medicine_models.dart';
+import '../screens/app_widgets.dart';
 import '../screens/medicine_details_screen.dart';
 import '../screens/notification_settings_screen.dart';
 import 'firestore_service.dart';
@@ -81,8 +83,7 @@ class NotificationService {
 
     if (details.actionId == actionSnooze10) {
       final snoozeTime = DateTime.now().add(const Duration(minutes: 10));
-      final snoozeId =
-          ('snooze_$medicineId').hashCode.abs() % 100000;
+      final snoozeId = ('snooze_$medicineId').hashCode.abs() % 100000;
       await scheduleNotification(
         id: snoozeId,
         title: (data['title'] as String?) ?? 'Snoozed Medicine Alarm',
@@ -123,6 +124,7 @@ class NotificationService {
   NotificationDetails _notificationDetails({
     String? title,
     String? bigText,
+    bool insistentAlarm = true,
   }) {
     final style = (bigText != null && bigText.isNotEmpty)
         ? BigTextStyleInformation(
@@ -134,15 +136,22 @@ class NotificationService {
 
     return NotificationDetails(
       android: AndroidNotificationDetails(
-        'medicine_alarm_channel',
-        'Medicine Alarms',
+        'medicine_alarm_tune_channel',
+        'Medicine Alarms (With Tune)',
         channelDescription:
-            'Full alarm alerts with dosage & instructions for medicine reminders',
+            'Insistent alarm ringtone & full-screen alerts for scheduled medicines',
         importance: Importance.max,
         priority: Priority.max,
-        ticker: 'MediCare Alarm',
+        color: AppColors.blue,
+        ticker: 'MediCare Medicine Alarm',
         playSound: true,
+        sound: const UriAndroidNotificationSound(
+          'content://settings/system/alarm_alert',
+        ),
         enableVibration: true,
+        vibrationPattern: Int64List.fromList(<int>[0, 600, 300, 600, 300, 800]),
+        additionalFlags:
+            insistentAlarm ? Int32List.fromList(<int>[4]) : null, // FLAG_INSISTENT
         fullScreenIntent: true,
         category: AndroidNotificationCategory.alarm,
         audioAttributesUsage: AudioAttributesUsage.alarm,
@@ -207,7 +216,7 @@ class NotificationService {
         target = target.add(const Duration(days: 1));
       }
 
-      final title = '💊 Time for ${item.name}';
+      final title = '💊 Medicine Alarm: ${item.name}';
       final body = buildRichAlarmBody(item, times[i]);
       final payload = jsonEncode({
         'medicineId': item.id,
@@ -240,6 +249,198 @@ class NotificationService {
       final notifId = ('${medicineId}_$i').hashCode.abs() % 100000;
       await cancelNotification(notifId);
     }
+  }
+
+  /// Plays the medicine alarm notification immediately (for testing or foreground trigger)
+  Future<void> showTestMedicineAlarm({MedicineReminder? sample}) async {
+    final title = sample != null
+        ? '💊 Medicine Alarm: ${sample.name}'
+        : '💊 MediCare Medicine Alarm';
+    final body = sample != null
+        ? buildRichAlarmBody(sample, sample.time)
+        : 'Medicine: Scheduled Dose\nDosage: Check your schedule\nHow to take: Tap to view full instructions';
+
+    if (!kIsWeb) {
+      await showNotification(
+        id: 99901,
+        title: title,
+        body: body,
+        payload: sample != null
+            ? jsonEncode({'medicineId': sample.id, 'time': sample.time})
+            : null,
+      );
+    }
+  }
+
+  /// Shows a professional in-app alarm modal when a scheduled medicine timer fires
+  Future<void> showInAppAlarmDialog(MedicineReminder item) async {
+    if (!kIsWeb) {
+      await showNotification(
+        id: item.id.hashCode.abs() % 100000,
+        title: '💊 Medicine Alarm: ${item.name}',
+        body: buildRichAlarmBody(item, item.time),
+        payload: jsonEncode({'medicineId': item.id, 'time': item.time}),
+      );
+    }
+
+    if (Get.isDialogOpen == true) return;
+    await Get.dialog<void>(
+      AlertDialog(
+        backgroundColor: AppColors.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        contentPadding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: AppColors.blueSoft,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.blue.withValues(alpha: 0.25),
+                  width: 2,
+                ),
+              ),
+              child: const Icon(
+                Icons.alarm_on_rounded,
+                color: AppColors.blue,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Time to Take Medicine',
+              style: TextStyle(
+                color: AppColors.navy,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${item.name} • ${item.dosage} (${item.type})',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.blue,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.bg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Scheduled: ${item.time} • For ${item.familyMemberName ?? 'Myself'}',
+                    style: const TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (item.instructions != null &&
+                      item.instructions!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'How to take: ${item.instructions!.trim()}',
+                      style: const TextStyle(
+                        color: AppColors.grey,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  Get.back<void>();
+                  final updated = item.copyWith(status: 'Taken');
+                  await FirestoreService.instance.saveMedicine(updated);
+                  await FirestoreService.instance.logMedicineHistory(
+                    medicine: updated,
+                    status: 'Taken',
+                  );
+                  Get.snackbar(
+                    'Dose Logged ✓',
+                    '${item.name} marked as taken',
+                    snackPosition: SnackPosition.TOP,
+                  );
+                },
+                icon: const Icon(Icons.check_rounded, size: 18),
+                label: const Text(
+                  'Mark as Taken',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Get.back<void>();
+                      scheduleNotification(
+                        id: ('snooze_${item.id}').hashCode.abs() % 100000,
+                        title: '💊 Snoozed: ${item.name}',
+                        body: buildRichAlarmBody(item, item.time),
+                        scheduledDate:
+                            DateTime.now().add(const Duration(minutes: 10)),
+                        payload: jsonEncode({
+                          'medicineId': item.id,
+                          'time': item.time,
+                        }),
+                      );
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.blue,
+                      side: const BorderSide(color: AppColors.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text('Snooze 10m'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => Get.back<void>(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.grey,
+                    ),
+                    child: const Text('Dismiss'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> showNotification({

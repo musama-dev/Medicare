@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
 import '../services/firestore_service.dart';
+import '../services/notification_service.dart';
 import 'app_widgets.dart';
 
 class NotificationPreferences {
@@ -255,6 +256,45 @@ class _NotificationSettingsScreenState
                     ],
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 50,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final meds = await FirestoreService.instance.getMedicines();
+                  await NotificationService().showTestMedicineAlarm(
+                    sample: meds.isNotEmpty ? meds.first : null,
+                  );
+                  if (!context.mounted) return;
+                  showAppSnack(
+                    context,
+                    message: 'Test Medicine Alarm triggered with alarm tune',
+                    icon: Icons.alarm_on_rounded,
+                    iconColor: AppColors.blue,
+                  );
+                },
+                icon: const Icon(
+                  Icons.alarm_on_rounded,
+                  color: AppColors.blue,
+                  size: 20,
+                ),
+                label: const Text(
+                  'Test Medicine Alarm & Tune',
+                  style: TextStyle(
+                    color: AppColors.blue,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.card,
+                  side: const BorderSide(color: AppColors.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
               ),
             ),
           ],

@@ -109,10 +109,7 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
         if (!mounted || !NotificationSettingsScreen.preferences.medicine) {
           return;
         }
-        NotificationSettingsScreen.showInAppNotification(
-          context,
-          message: 'Time to take ${item.name} (${item.dosage})',
-        );
+        NotificationService().showInAppAlarmDialog(item);
 
         // Trigger OneSignal Push Notification & Caretaker Email Alert
         OneSignalService().triggerMedicineTimeAlerts(item: item);
