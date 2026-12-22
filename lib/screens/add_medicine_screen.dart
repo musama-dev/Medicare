@@ -242,7 +242,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
           ? const [1, 2, 3, 4, 5, 6, 7]
           : _selectedWeekdays,
       customDaySchedules: _customSchedules,
-      maxEntries: 84,
+      maxEntries: 120,
     );
   }
 
@@ -278,6 +278,12 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
       maxEntries: 120,
     );
     final instructions = _instructionsController.text.trim();
+    final effectiveReminderTimes = _mode == 'Custom'
+        ? {
+            for (final d in _selectedWeekdays)
+              ...(_customSchedules[d]?.times ?? const <String>[]),
+          }.toList()
+        : _reminderTimes;
 
     Navigator.pop(
       context,
@@ -295,7 +301,9 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
         dosesPerDay: _mode == 'Custom'
             ? (_customSchedules[_selectedWeekdays.firstOrNull ?? 1]?.doses ?? 1)
             : _dosesPerDay,
-        reminderTimes: _reminderTimes,
+        reminderTimes: effectiveReminderTimes.isEmpty
+            ? _reminderTimes
+            : effectiveReminderTimes,
         selectedWeekdays:
             _mode == 'Daily' ? const [1, 2, 3, 4, 5, 6, 7] : _selectedWeekdays,
         customDaySchedules: _customSchedules,

@@ -162,10 +162,13 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
     await MedicineRemindersScreen.saveReminderToFirestore(updated);
 
     if (nextTaken) {
+      await NotificationService().cancelMedicineAlarms(updated.id);
       await FirestoreService.instance.logMedicineHistory(
         medicine: updated,
         status: 'Taken',
       );
+    } else {
+      _scheduleReminder(updated);
     }
     if (!mounted) return;
     showAppSnack(

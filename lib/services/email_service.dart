@@ -60,12 +60,13 @@ class EmailService {
               <table role="presentation" cellspacing="0" cellpadding="0">
                 <tr>
                   <td style="vertical-align: middle; padding-right: 12px;">
-                    <div style="width: 40px; height: 40px; background-color: #FFFFFF; border-radius: 10px; text-align: center; line-height: 40px;">
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="vertical-align: middle;">
-                        <rect x="9" y="3" width="6" height="18" rx="2" fill="#2563EB"/>
-                        <rect x="3" y="9" width="18" height="6" rx="2" fill="#2563EB"/>
-                      </svg>
-                    </div>
+                    <table role="presentation" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td style="width: 42px; height: 42px; background-color: #FFFFFF; border-radius: 11px; text-align: center; vertical-align: middle; font-size: 24px; font-weight: 900; color: #2563EB; line-height: 42px;">
+                          &#10010;
+                        </td>
+                      </tr>
+                    </table>
                   </td>
                   <td style="vertical-align: middle;">
                     <div style="font-size: 20px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.3px;">MediCare</div>

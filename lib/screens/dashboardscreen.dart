@@ -134,6 +134,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _quickTakeMedicine(MedicineReminder med) async {
     final updated = med.copyWith(status: 'Taken');
     await FirestoreService.instance.saveMedicine(updated);
+    await NotificationService().cancelMedicineAlarms(updated.id);
     await FirestoreService.instance.logMedicineHistory(
       medicine: updated,
       status: 'Taken',
