@@ -1,11 +1,17 @@
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 import '../models/medicine_models.dart';
+import '../routes/app_routes.dart';
+import '../screens/medicine_details_screen.dart';
+import '../screens/notification_settings_screen.dart';
 import 'email_service.dart';
 import 'firestore_service.dart';
+import 'notification_service.dart';
 
 class OneSignalService {
   static final OneSignalService _instance = OneSignalService._internal();
@@ -38,21 +44,68 @@ class OneSignalService {
       // Request Push Notification Permissions
       await OneSignal.Notifications.requestPermission(true);
 
-      // Handle Notification Clicks
+      // Handle Notification Clicks & Action Buttons
       OneSignal.Notifications.addClickListener((event) {
-        debugPrint('OneSignal notification clicked: ${event.notification.title}');
+        _handleNotificationClick(event);
       });
 
-      // Handle Foreground Notifications
+      // Handle Foreground Notifications & Auto-Sync Local Alarms
       OneSignal.Notifications.addForegroundWillDisplayListener((event) {
-        debugPrint('OneSignal notification received in foreground: ${event.notification.title}');
+        debugPrint(
+          'OneSignal notification received in foreground: ${event.notification.title}',
+        );
         event.notification.display();
+        FirestoreService.instance
+            .getMedicines()
+            .then(NotificationService().scheduleAllMedicines)
+            .catchError((_) {});
       });
 
       _initialized = true;
       debugPrint('OneSignal Push Notification Service initialized successfully');
     } catch (e) {
       debugPrint('Error initializing OneSignal: $e');
+    }
+  }
+
+  Future<void> _handleNotificationClick(OSNotificationClickEvent event) async {
+    try {
+      final data = event.notification.additionalData ?? const <String, dynamic>{};
+      final medicineId = (data['medicineId'] as String?) ?? '';
+      final category = (data['category'] as String?) ?? '';
+      final actionId = event.result.actionId;
+
+      if (medicineId.isNotEmpty) {
+        final meds = await FirestoreService.instance.getMedicines();
+        final med = meds.where((m) => m.id == medicineId).firstOrNull;
+        if (med != null) {
+          if (actionId == 'mark_taken') {
+            final updated = med.copyWith(status: 'Taken');
+            await FirestoreService.instance.saveMedicine(updated);
+            await NotificationService().cancelMedicineAlarms(medicineId);
+            await FirestoreService.instance.logMedicineHistory(
+              medicine: updated,
+              status: 'Taken',
+            );
+            Get.snackbar(
+              'Dose Logged ✓',
+              '${med.name} marked as taken',
+              snackPosition: SnackPosition.TOP,
+            );
+            return;
+          }
+          Get.to(() => MedicineDetailsScreen(medicine: med));
+          return;
+        }
+      }
+
+      if (category == 'Family') {
+        Get.toNamed(Routes.FAMILY);
+      } else {
+        Get.toNamed(Routes.NOTIFICATIONS);
+      }
+    } catch (e) {
+      debugPrint('Error handling OneSignal click: $e');
     }
   }
 
@@ -73,20 +126,23 @@ class OneSignalService {
     }
   }
 
-  /// Dispatches a Push Notification & stores in App Notification Center
-  Future<void> sendMedicinePushNotification({
+  /// Dispatches a Push Notification (immediate or scheduled via send_after) & stores immediate ones in App Notification Center
+  Future<String?> sendMedicinePushNotification({
     required String title,
     required String body,
     String? medicineId,
     String category = 'Reminders',
     String? targetEmail,
     String? targetUid,
+    DateTime? sendAfter,
   }) async {
     await initOneSignal();
 
-    // 1. Create App Notification in Firestore so it displays in-app
+    final isScheduled = sendAfter != null && sendAfter.isAfter(DateTime.now());
+
+    // 1. Create App Notification in Firestore for immediate alerts
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) {
+    if (!isScheduled && uid != null) {
       final notif = AppNotificationItem(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         title: title,
@@ -116,11 +172,25 @@ class OneSignalService {
         'headings': {'en': title},
         'contents': {'en': body},
         'priority': 10,
+        'ttl': 86400,
+        'android_accent_color': 'FF2563EB',
+        'android_visibility': 1,
+        'android_group': 'medicare_alerts',
+        'ios_interruption_level': 'time-sensitive',
         'data': {
           'medicineId': medicineId ?? '',
           'category': category,
         },
       };
+      if (medicineId != null && medicineId.isNotEmpty) {
+        payload['buttons'] = [
+          {'id': 'mark_taken', 'text': '✓ Mark Taken'},
+          {'id': 'view_details', 'text': 'View'},
+        ];
+      }
+      if (isScheduled) {
+        payload['send_after'] = sendAfter.toUtc().toIso8601String();
+      }
       if (targetUid != null && targetUid.trim().isNotEmpty) {
         payload['filters'] = [
           {
@@ -148,9 +218,136 @@ class OneSignalService {
         headers: headers,
         body: jsonEncode(payload),
       );
-      debugPrint('OneSignal Push Response: ${response.statusCode} - ${response.body}');
+      debugPrint(
+        'OneSignal Push Response (${isScheduled ? "scheduled" : "now"}): '
+        '${response.statusCode} - ${response.body}',
+      );
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['id'] is String) {
+          return decoded['id'] as String;
+        }
+      }
     } catch (e) {
       debugPrint('OneSignal Push Dispatch Exception: $e');
+    }
+    return null;
+  }
+
+  /// Schedules OneSignal cloud push notifications at exact dose times so they
+  /// deliver even when the app is completely closed.
+  Future<void> scheduleMedicineCloudAlarms(MedicineReminder item) async {
+    if (!NotificationSettingsScreen.preferences.oneSignalPush ||
+        item.status == 'Taken') {
+      return;
+    }
+
+    await cancelMedicineCloudAlarms(item.id);
+
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final currentEmail = FirebaseAuth.instance.currentUser?.email;
+    final members = await FirestoreService.instance.getFamilyMembers();
+
+    String? targetUid = currentUid;
+    String? targetEmail = currentEmail;
+
+    if (item.familyMemberId != null && item.familyMemberId!.isNotEmpty) {
+      final matched =
+          members.where((m) => m.id == item.familyMemberId).firstOrNull;
+      if (matched?.linkedUid != null && matched!.linkedUid!.isNotEmpty) {
+        targetUid = matched.linkedUid;
+        targetEmail = matched.email;
+      }
+    }
+
+    final times =
+        item.reminderTimes.isNotEmpty ? item.reminderTimes : [item.time];
+    final now = DateTime.now();
+    final scheduledIds = <String>[];
+
+    for (final timeStr in times) {
+      final parsed = MedicineReminder.parseTimeString(timeStr);
+      var target = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        parsed.hour,
+        parsed.minute,
+      );
+      if (!target.isAfter(now)) {
+        target = target.add(const Duration(days: 1));
+      }
+
+      final id = await sendMedicinePushNotification(
+        title: '💊 Medicine Time: ${item.name}',
+        body:
+            'Take ${item.dosage} (${item.type}) scheduled for $timeStr'
+            '${item.instructions != null && item.instructions!.trim().isNotEmpty ? " • ${item.instructions!.trim()}" : ""}',
+        medicineId: item.id,
+        category: 'Reminders',
+        targetUid: targetUid,
+        targetEmail: targetEmail,
+        sendAfter: target,
+      );
+      if (id != null && id.isNotEmpty) {
+        scheduledIds.add(id);
+      }
+
+      // Also schedule cloud reminder for connected caretakers with sharedReminders enabled
+      final ownerName =
+          FirebaseAuth.instance.currentUser?.displayName ?? 'Patient';
+      for (final member in members) {
+        final hasTarget = (member.linkedUid != null &&
+                member.linkedUid!.trim().isNotEmpty) ||
+            (member.email != null && member.email!.trim().isNotEmpty);
+        if (member.sharedReminders &&
+            hasTarget &&
+            member.linkedUid != targetUid) {
+          final careId = await sendMedicinePushNotification(
+            title: 'Family Care Reminder: ${item.name}',
+            body:
+                '$ownerName has ${item.name} (${item.dosage}) scheduled at $timeStr.',
+            medicineId: item.id,
+            category: 'Family',
+            targetUid: member.linkedUid,
+            targetEmail: member.email,
+            sendAfter: target,
+          );
+          if (careId != null && careId.isNotEmpty) {
+            scheduledIds.add(careId);
+          }
+        }
+      }
+    }
+
+    if (scheduledIds.isNotEmpty) {
+      try {
+        GetStorage().write('onesignal_sched_${item.id}', scheduledIds);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> cancelMedicineCloudAlarms(String medicineId) async {
+    try {
+      final storage = GetStorage();
+      final raw = storage.read('onesignal_sched_$medicineId');
+      if (raw is! List || raw.isEmpty) return;
+
+      final authScheme =
+          oneSignalRestApiKey.startsWith('os_v2_') ? 'Key' : 'Basic';
+      final headers = {'Authorization': '$authScheme $oneSignalRestApiKey'};
+
+      for (final id in raw) {
+        if (id is String && id.isNotEmpty) {
+          final url = Uri.parse(
+            'https://api.onesignal.com/notifications/$id?app_id=$oneSignalAppId',
+          );
+          await http.delete(url, headers: headers);
+        }
+      }
+      storage.remove('onesignal_sched_$medicineId');
+    } catch (e) {
+      debugPrint('Error cancelling OneSignal scheduled notifications: $e');
     }
   }
 
@@ -219,6 +416,8 @@ class OneSignalService {
       body: 'Kindly take your medicine: ${item.name} (${item.dosage})',
       medicineId: item.id,
       category: 'Reminders',
+      targetUid: user?.uid,
+      targetEmail: user?.email,
     );
 
     // 2. Fetch Caretakers / Family Members & dispatch Caretaker Email Alerts

@@ -222,6 +222,13 @@ class FirestoreService {
         debugPrint('Mirror medicine to linked member skipped: $e');
       }
     }
+
+    // Schedule (or cancel if Taken) OneSignal cloud push for exact dose time
+    if (medicine.status == 'Taken') {
+      unawaited(OneSignalService().cancelMedicineCloudAlarms(medicine.id));
+    } else {
+      unawaited(OneSignalService().scheduleMedicineCloudAlarms(medicine));
+    }
   }
 
   Future<void> deleteMedicine(String id) async {
@@ -240,6 +247,7 @@ class FirestoreService {
     final ref = _medicinesRef;
     if (ref == null) return;
     await ref.doc(id).delete();
+    unawaited(OneSignalService().cancelMedicineCloudAlarms(id));
 
     if (linkedUid != null && linkedUid != _uid) {
       try {

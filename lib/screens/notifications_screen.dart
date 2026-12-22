@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
-import '../services/onesignal_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'app_widgets.dart';
 import 'medicine_details_screen.dart';
@@ -61,29 +60,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  Future<void> _sendTestPush() async {
-    final firstMed = _medicines.isNotEmpty ? _medicines.first : null;
-    await OneSignalService().sendMedicinePushNotification(
-      title: firstMed != null
-          ? '${firstMed.name} Reminder'
-          : 'MediCare Reminder Alert',
-      body: firstMed != null
-          ? 'Time to take ${firstMed.name} (${firstMed.dosage}) scheduled at ${firstMed.time}.'
-          : 'OneSignal push notification channel is active and working.',
-      medicineId: firstMed?.id,
-      category: 'Reminders',
-    );
-    if (!mounted) return;
-    await _loadNotifications();
-    if (!mounted) return;
-    showAppSnack(
-      context,
-      message: 'OneSignal notification dispatched',
-      icon: Icons.notifications_active_rounded,
-      iconColor: AppColors.blue,
-    );
   }
 
   Future<void> _markAllRead() async {
@@ -163,6 +139,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   value: _prefs.medicine,
                   onChanged: (v) {
                     setModalState(() => _prefs.medicine = v);
+                    _prefs.save();
                     setState(() {});
                   },
                 ),
@@ -171,6 +148,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   value: _prefs.missedAlerts,
                   onChanged: (v) {
                     setModalState(() => _prefs.missedAlerts = v);
+                    _prefs.save();
                     setState(() {});
                   },
                 ),
@@ -179,6 +157,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   value: _prefs.family,
                   onChanged: (v) {
                     setModalState(() => _prefs.family = v);
+                    _prefs.save();
                     setState(() {});
                   },
                 ),
@@ -261,7 +240,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
-              // OneSignal Push Card
+              // Notification & Push Status Summary Card
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: appCardDecoration(),
@@ -293,12 +272,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             children: [
                               Row(
                                 children: [
-                                  const Text(
-                                    'OneSignal Push',
-                                    style: TextStyle(
-                                      color: AppColors.navy,
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
+                                  const Flexible(
+                                    child: Text(
+                                      'Push & Alarm Alerts',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: AppColors.navy,
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -311,7 +293,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               ),
                               const SizedBox(height: 2),
                               const Text(
-                                'Real-time dose & family alerts',
+                                'Real-time dose & family care updates',
                                 style: TextStyle(
                                   color: AppColors.grey,
                                   fontSize: 12,
@@ -322,8 +304,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                         Switch(
                           value: _prefs.oneSignalPush,
-                          onChanged: (v) =>
-                              setState(() => _prefs.oneSignalPush = v),
+                          onChanged: (v) {
+                            setState(() => _prefs.oneSignalPush = v);
+                            _prefs.save();
+                          },
                           activeThumbColor: Colors.white,
                           activeTrackColor: AppColors.blue,
                           inactiveThumbColor: Colors.white,
@@ -333,27 +317,52 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _sendTestPush,
-                        icon: const Icon(Icons.send_rounded, size: 16),
-                        label: const Text(
-                          'Send Test OneSignal Alert',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.bg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _MiniStat(
+                              label: 'Unread',
+                              value: '$unreadCount',
+                              color: AppColors.blue,
+                            ),
                           ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.blue,
-                          side: const BorderSide(color: AppColors.border),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                          Container(
+                            width: 1,
+                            height: 24,
+                            color: AppColors.border,
                           ),
-                        ),
+                          Expanded(
+                            child: _MiniStat(
+                              label: 'Active Meds',
+                              value:
+                                  '${_medicines.where((m) => m.status != 'Taken').length}',
+                              color: AppColors.green,
+                            ),
+                          ),
+                          Container(
+                            width: 1,
+                            height: 24,
+                            color: AppColors.border,
+                          ),
+                          Expanded(
+                            child: _MiniStat(
+                              label: 'Lead Time',
+                              value: '${_prefs.leadTimeMinutes}m',
+                              color: AppColors.navy,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -368,7 +377,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   children: [
                     for (final category in _categories) ...[
                       ChoiceChip(
-                        label: Text(category),
+                        label: Text(
+                          category == 'All'
+                              ? 'All (${_items.length})'
+                              : '$category (${_items.where((e) => e.category == category).length})',
+                        ),
                         selected: _selectedCategory == category,
                         onSelected: (_) =>
                             setState(() => _selectedCategory = category),
@@ -646,6 +659,44 @@ class _SheetSwitch extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _MiniStat({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            color: color,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 1),
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.grey,
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }
