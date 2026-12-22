@@ -10,9 +10,9 @@ class EmailService {
   /// Set your own EmailJS service_id, template_id, and user_id (public key) from emailjs.com.
   /// Tip: Use {{{message_html}}} in your EmailJS template to render the branded HTML email,
   /// or {{message}} for plain text.
-  static String serviceId = 'service_medicare';
-  static String templateId = 'template_medicare';
-  static String userId = 'user_medicare_public_key';
+  static String serviceId = 'service_x7x1krf';
+  static String templateId = 'template_ocr60br';
+  static String userId = '0rEGaBr8Gg6LXcx-u';
 
   String _escapeHtml(String input) {
     return input
