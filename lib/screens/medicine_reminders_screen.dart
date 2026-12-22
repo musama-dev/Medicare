@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
+import '../services/notification_service.dart';
 import '../services/onesignal_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'add_medicine_screen.dart';
@@ -21,7 +22,9 @@ class MedicineRemindersScreen extends StatefulWidget {
     }
   }
 
-  const MedicineRemindersScreen({super.key});
+  final FamilyMember? filterMember;
+
+  const MedicineRemindersScreen({super.key, this.filterMember});
 
   @override
   State<MedicineRemindersScreen> createState() =>
@@ -73,33 +76,67 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
   }
 
   void _scheduleReminder(MedicineReminder item) {
-    _timers.remove(item.id)?.cancel();
-    if (!NotificationSettingsScreen.preferences.medicine) return;
-    final now = DateTime.now();
-    var target = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      item.timeOfDay.hour,
-      item.timeOfDay.minute,
-    );
-    if (!target.isAfter(now)) target = target.add(const Duration(days: 1));
-    _timers[item.id] = Timer(target.difference(now), () {
-      if (!mounted || !NotificationSettingsScreen.preferences.medicine) return;
-      NotificationSettingsScreen.showInAppNotification(
-        context,
-        message: 'Time to take ${item.name} (${item.dosage})',
-      );
-
-      // Trigger OneSignal Push Notification & Caretaker Email Alert
-      OneSignalService().triggerMedicineTimeAlerts(item: item);
+    _timers.removeWhere((key, timer) {
+      if (key.startsWith('${item.id}_')) {
+        timer.cancel();
+        return true;
+      }
+      return false;
     });
+
+    final prefs = NotificationSettingsScreen.preferences;
+    if (!prefs.medicine) return;
+
+    final times =
+        item.reminderTimes.isNotEmpty ? item.reminderTimes : [item.time];
+    final leadMinutes = prefs.leadTimeMinutes;
+    final now = DateTime.now();
+
+    for (var i = 0; i < times.length; i++) {
+      final parsed = MedicineReminder.parseTimeString(times[i]);
+      var target = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        parsed.hour,
+        parsed.minute,
+      ).subtract(Duration(minutes: leadMinutes));
+      if (!target.isAfter(now)) {
+        target = target.add(const Duration(days: 1));
+      }
+
+      _timers['${item.id}_$i'] = Timer(target.difference(now), () {
+        if (!mounted || !NotificationSettingsScreen.preferences.medicine) {
+          return;
+        }
+        NotificationSettingsScreen.showInAppNotification(
+          context,
+          message: 'Time to take ${item.name} (${item.dosage})',
+        );
+
+        // Trigger OneSignal Push Notification & Caretaker Email Alert
+        OneSignalService().triggerMedicineTimeAlerts(item: item);
+      });
+
+      final notifId = ('${item.id}_$i').hashCode.abs() % 100000;
+      NotificationService().scheduleNotification(
+        id: notifId,
+        title: 'MediCare Reminder',
+        body: 'Time to take ${item.name} (${item.dosage}) • ${times[i]}',
+        scheduledDate: target,
+      );
+    }
   }
 
   Future<void> _addOrEdit({MedicineReminder? existing, int? index}) async {
     final saved = await Navigator.push<MedicineReminder>(
       context,
-      MaterialPageRoute(builder: (_) => AddMedicineScreen(existing: existing)),
+      MaterialPageRoute(
+        builder: (_) => AddMedicineScreen(
+          existing: existing,
+          initialMember: existing == null ? widget.filterMember : null,
+        ),
+      ),
     );
     if (saved == null) return;
 
@@ -202,6 +239,10 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
   List<MedicineReminder> get _filteredItems {
     final q = _searchCtrl.text.trim().toLowerCase();
     return MedicineRemindersScreen.reminders.where((item) {
+      if (widget.filterMember != null &&
+          item.familyMemberId != widget.filterMember!.id) {
+        return false;
+      }
       final matchesSearch = q.isEmpty ||
           item.name.toLowerCase().contains(q) ||
           item.dosage.toLowerCase().contains(q);
@@ -222,8 +263,10 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
       drawer: const AppNavigationDrawer(currentRoute: Routes.MEDICINES),
       appBar: appBar(
         context,
-        'My Medicines',
-        showBack: false,
+        widget.filterMember != null
+            ? "${widget.filterMember!.name}'s Medicines"
+            : 'My Medicines',
+        showBack: widget.filterMember != null,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),

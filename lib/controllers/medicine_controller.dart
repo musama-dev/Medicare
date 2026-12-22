@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:get/get.dart';
 import '../models/medicine_models.dart';
+import '../screens/notification_settings_screen.dart';
 import '../services/firestore_service.dart';
 import '../services/notification_service.dart';
 import '../services/onesignal_service.dart';
@@ -48,39 +49,57 @@ class MedicineController extends GetxController {
   }
 
   void scheduleReminder(MedicineReminder item) {
-    _timers[item.id]?.cancel();
-
-    final now = DateTime.now();
-    var target = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      item.timeOfDay.hour,
-      item.timeOfDay.minute,
-    );
-    if (!target.isAfter(now)) target = target.add(const Duration(days: 1));
-
-    // 1. Local timer for in-app trigger
-    _timers[item.id] = Timer(target.difference(now), () {
-      Get.snackbar(
-        'Medicine Reminder 💊',
-        'Time to take ${item.name} (${item.dosage})',
-        snackPosition: SnackPosition.TOP,
-        duration: const Duration(seconds: 5),
-      );
-
-      // Trigger OneSignal Push & Caretaker Email Alert
-      OneSignalService().triggerMedicineTimeAlerts(item: item);
+    _timers.removeWhere((key, timer) {
+      if (key.startsWith('${item.id}_')) {
+        timer.cancel();
+        return true;
+      }
+      return false;
     });
 
-    // 2. Local System Notification (works when screen locked/closed)
-    final notifId = item.id.hashCode.abs() % 100000;
-    NotificationService().scheduleNotification(
-      id: notifId,
-      title: 'MediCare Reminder',
-      body: 'Time to take ${item.name} (${item.dosage})',
-      scheduledDate: target,
-    );
+    final prefs = NotificationSettingsScreen.preferences;
+    if (!prefs.medicine) return;
+
+    final times =
+        item.reminderTimes.isNotEmpty ? item.reminderTimes : [item.time];
+    final leadMinutes = prefs.leadTimeMinutes;
+    final now = DateTime.now();
+
+    for (var i = 0; i < times.length; i++) {
+      final parsed = MedicineReminder.parseTimeString(times[i]);
+      var target = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        parsed.hour,
+        parsed.minute,
+      ).subtract(Duration(minutes: leadMinutes));
+      if (!target.isAfter(now)) {
+        target = target.add(const Duration(days: 1));
+      }
+
+      // 1. Local timer for in-app trigger
+      _timers['${item.id}_$i'] = Timer(target.difference(now), () {
+        Get.snackbar(
+          'Medicine Reminder 💊',
+          'Time to take ${item.name} (${item.dosage})',
+          snackPosition: SnackPosition.TOP,
+          duration: const Duration(seconds: 5),
+        );
+
+        // Trigger OneSignal Push & Caretaker Email Alert
+        OneSignalService().triggerMedicineTimeAlerts(item: item);
+      });
+
+      // 2. Local System Notification (works when screen locked/closed)
+      final notifId = ('${item.id}_$i').hashCode.abs() % 100000;
+      NotificationService().scheduleNotification(
+        id: notifId,
+        title: 'MediCare Reminder',
+        body: 'Time to take ${item.name} (${item.dosage}) • ${times[i]}',
+        scheduledDate: target,
+      );
+    }
   }
 
   Future<void> saveMedicine(MedicineReminder item) async {

@@ -5,8 +5,9 @@ import 'app_widgets.dart';
 
 class AddMedicineScreen extends StatefulWidget {
   final MedicineReminder? existing;
+  final FamilyMember? initialMember;
 
-  const AddMedicineScreen({super.key, this.existing});
+  const AddMedicineScreen({super.key, this.existing, this.initialMember});
 
   @override
   State<AddMedicineScreen> createState() => _AddMedicineScreenState();
@@ -91,6 +92,8 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
       _selectedMemberName = item.familyMemberName;
     } else {
       _dosageController.text = '1 Tablet';
+      _selectedMemberId = widget.initialMember?.id;
+      _selectedMemberName = widget.initialMember?.name;
       _syncCustomDefaults();
     }
     _startController.text = _formatDate(_startDate);

@@ -463,6 +463,8 @@ class FamilyMember {
   final String accessRole; // Caregiver, Full Access, View Only
   final bool sharedReminders;
   final String inviteCode;
+  final String? linkedUid;
+  final bool isConnected;
 
   const FamilyMember(
     this.name,
@@ -476,6 +478,8 @@ class FamilyMember {
     this.accessRole = 'Caregiver',
     this.sharedReminders = true,
     this.inviteCode = '',
+    this.linkedUid,
+    this.isConnected = false,
   });
 
   FamilyMember copyWith({
@@ -490,6 +494,8 @@ class FamilyMember {
     String? accessRole,
     bool? sharedReminders,
     String? inviteCode,
+    String? linkedUid,
+    bool? isConnected,
   }) {
     return FamilyMember(
       name ?? this.name,
@@ -503,6 +509,8 @@ class FamilyMember {
       accessRole: accessRole ?? this.accessRole,
       sharedReminders: sharedReminders ?? this.sharedReminders,
       inviteCode: inviteCode ?? this.inviteCode,
+      linkedUid: linkedUid ?? this.linkedUid,
+      isConnected: isConnected ?? this.isConnected,
     );
   }
 
@@ -519,6 +527,8 @@ class FamilyMember {
       'accessRole': accessRole,
       'sharedReminders': sharedReminders,
       'inviteCode': inviteCode,
+      'linkedUid': linkedUid,
+      'isConnected': isConnected,
       'updatedAt': FieldValue.serverTimestamp(),
     };
   }
@@ -539,6 +549,8 @@ class FamilyMember {
       sharedReminders: (map['sharedReminders'] as bool?) ?? true,
       inviteCode: (map['inviteCode'] as String?) ??
           'MC-${docId.substring(0, docId.length.clamp(0, 6)).toUpperCase()}',
+      linkedUid: map['linkedUid'] as String?,
+      isConnected: (map['isConnected'] as bool?) ?? false,
     );
   }
 }

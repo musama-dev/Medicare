@@ -4,7 +4,9 @@ import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
 import '../widgets/app_navigation_drawer.dart';
+import 'add_medicine_screen.dart';
 import 'app_widgets.dart';
+import 'medicine_reminders_screen.dart';
 
 class FamilyMembersScreen extends StatefulWidget {
   static final List<FamilyMember> members = [];
@@ -355,10 +357,25 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     );
   }
 
-  void _openInviteSheet({FamilyMember? member}) {
-    final code = member?.inviteCode.isNotEmpty == true
+  Future<void> _openInviteSheet({FamilyMember? member}) async {
+    String code = member?.inviteCode.isNotEmpty == true
         ? member!.inviteCode
-        : 'MC-CARE-${DateTime.now().millisecond.toString().padLeft(3, '0')}';
+        : 'MC-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    try {
+      code = await FirestoreService.instance.createFamilyInvite(member: member);
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(
+          context,
+          message: 'Could not create invite: $e',
+          backgroundColor: AppColors.error,
+          icon: Icons.error_outline_rounded,
+          iconColor: Colors.white,
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     final inviteLink = 'https://medicare.app/invite/$code';
 
     showModalBottomSheet<void>(
@@ -412,7 +429,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                           ),
                         ),
                         const Text(
-                          'Share this link to connect reminders & adherence alerts',
+                          'Share this link or code so they can sync their medicines with you',
                           style: TextStyle(color: AppColors.grey, fontSize: 12.5),
                         ),
                       ],
@@ -420,7 +437,37 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.blueSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Invite Code',
+                      style: TextStyle(
+                        color: AppColors.grey,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    SelectableText(
+                      code,
+                      style: const TextStyle(
+                        color: AppColors.blue,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -458,7 +505,10 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: inviteLink));
                     Navigator.pop(sheetCtx);
-                    showAppSnack(context, message: 'Invitation link copied to clipboard');
+                    showAppSnack(
+                      context,
+                      message: 'Invite link & code ($code) copied to clipboard',
+                    );
                   },
                   icon: const Icon(Icons.share_rounded, size: 18),
                   label: const Text('Copy & Share Invite Link'),
@@ -471,6 +521,137 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openAcceptInviteSheet() {
+    final codeCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    bool submitting = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (context, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+          ),
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Accept Family Invite',
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Paste the invite link or code shared by your caregiver to sync your medicines & schedule.',
+                  style: TextStyle(color: AppColors.grey, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: codeCtrl,
+                  decoration: appInputDecoration(
+                    'https://medicare.app/invite/MC-... or MC-...',
+                    Icons.qr_code_rounded,
+                  ),
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? 'Please enter an invite link or code'
+                      : null,
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: submitting
+                        ? null
+                        : () async {
+                            if (!formKey.currentState!.validate()) return;
+                            setModalState(() => submitting = true);
+                            try {
+                              final ownerName = await FirestoreService.instance
+                                  .acceptFamilyInvite(codeCtrl.text);
+                              if (!sheetCtx.mounted || !mounted) return;
+                              Navigator.pop(sheetCtx);
+                              await _loadFromFirestore();
+                              if (!mounted) return;
+                              showAppSnack(
+                                this.context,
+                                message:
+                                    'Connected & synced with $ownerName',
+                              );
+                            } catch (e) {
+                              if (mounted) {
+                                showAppSnack(
+                                  this.context,
+                                  message: e
+                                      .toString()
+                                      .replaceFirst('Exception: ', ''),
+                                  backgroundColor: AppColors.error,
+                                  icon: Icons.error_outline_rounded,
+                                  iconColor: Colors.white,
+                                );
+                              }
+                            } finally {
+                              if (sheetCtx.mounted) {
+                                setModalState(() => submitting = false);
+                              }
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.blue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.2,
+                            ),
+                          )
+                        : const Text(
+                            'Connect & Sync Data',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -597,6 +778,102 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                     activeTrackColor: AppColors.blue,
                   ),
                   const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            Navigator.push(
+                              this.context,
+                              MaterialPageRoute(
+                                builder: (_) => MedicineRemindersScreen(
+                                  filterMember: current,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.medication_rounded, size: 18),
+                          label: const Text('Manage Medicines'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.blue,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            Navigator.pop(sheetCtx);
+                            final added = await Navigator.push<MedicineReminder>(
+                              this.context,
+                              MaterialPageRoute(
+                                builder: (_) => AddMedicineScreen(
+                                  initialMember: current,
+                                ),
+                              ),
+                            );
+                            if (added != null) {
+                              await FirestoreService.instance
+                                  .saveMedicine(added);
+                              if (!mounted) return;
+                              showAppSnack(
+                                this.context,
+                                message:
+                                    '${added.name} scheduled for ${current.name}',
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Add Medicine'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.green,
+                            side: BorderSide(
+                              color: AppColors.green.withValues(alpha: 0.4),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (current.linkedUid != null &&
+                      current.linkedUid!.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(sheetCtx);
+                        final synced = await FirestoreService.instance
+                            .syncConnectedMemberData(current);
+                        if (!mounted) return;
+                        showAppSnack(
+                          this.context,
+                          message:
+                              'Synced $synced medicine(s) from ${current.name}',
+                        );
+                      },
+                      icon: const Icon(Icons.sync_rounded, size: 18),
+                      label: Text('Sync Latest Data from ${current.name}'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.blue,
+                        side: const BorderSide(color: AppColors.border),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
@@ -740,6 +1017,13 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                             style: TextStyle(color: AppColors.grey, fontSize: 12.5),
                           ),
                         ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _openAcceptInviteSheet,
+                      child: const Text(
+                        'Join',
+                        style: TextStyle(color: AppColors.green, fontWeight: FontWeight.w700),
                       ),
                     ),
                     TextButton(
@@ -903,12 +1187,37 @@ class FamilyMemberCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        '${member.relation} • ${member.sharedReminders ? 'Shared reminders on' : 'Alerts muted'}',
-                        style: const TextStyle(
-                          color: AppColors.grey,
-                          fontSize: 12.5,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${member.relation} • ${member.sharedReminders ? 'Shared reminders on' : 'Alerts muted'}',
+                              style: const TextStyle(
+                                color: AppColors.grey,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                          if (member.isConnected)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.greenSoft,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Text(
+                                'Synced',
+                                style: TextStyle(
+                                  color: AppColors.green,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ),
