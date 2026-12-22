@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:get_storage/get_storage.dart';
 import '../models/medicine_models.dart';
 
 class FirestoreService {
@@ -10,8 +11,58 @@ class FirestoreService {
   static final FirestoreService instance = FirestoreService._();
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final GetStorage _storage = GetStorage();
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  String? _cacheKey(String collection) =>
+      _uid == null ? null : 'cache_${_uid}_$collection';
+
+  dynamic _toJsonSafe(dynamic value) {
+    if (value is Timestamp) {
+      return value.toDate().toIso8601String();
+    }
+    if (value is FieldValue) {
+      return DateTime.now().toIso8601String();
+    }
+    if (value is Map) {
+      return {
+        for (final entry in value.entries)
+          entry.key.toString(): _toJsonSafe(entry.value),
+      };
+    }
+    if (value is List) {
+      return value.map(_toJsonSafe).toList();
+    }
+    return value;
+  }
+
+  void _writeCache(String collection, List<Map<String, dynamic>> items) {
+    final key = _cacheKey(collection);
+    if (key == null) return;
+    try {
+      _storage.write(key, items.map(_toJsonSafe).toList());
+    } catch (e) {
+      debugPrint('Local cache write error ($collection): $e');
+    }
+  }
+
+  List<Map<String, dynamic>> _readCache(String collection) {
+    final key = _cacheKey(collection);
+    if (key == null) return const [];
+    try {
+      final raw = _storage.read(key);
+      if (raw is List) {
+        return raw
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList();
+      }
+    } catch (e) {
+      debugPrint('Local cache read error ($collection): $e');
+    }
+    return const [];
+  }
 
   DocumentReference<Map<String, dynamic>>? get _userDoc =>
       _uid == null ? null : _db.collection('users').doc(_uid);
@@ -33,19 +84,44 @@ class FirestoreService {
   Future<List<MedicineReminder>> getMedicines() async {
     final ref = _medicinesRef;
     if (ref == null) return [];
-    final snapshot = await ref.get();
-    return snapshot.docs
-        .map((doc) => MedicineReminder.fromMap(doc.data(), doc.id))
-        .toList();
+    try {
+      final snapshot = await ref.get();
+      final list = snapshot.docs
+          .map((doc) => MedicineReminder.fromMap(doc.data(), doc.id))
+          .toList();
+      _writeCache('medicines', list.map((m) => m.toMap()).toList());
+      return list;
+    } catch (e) {
+      debugPrint('Firestore getMedicines fallback to local cache: $e');
+      return _readCache('medicines')
+          .map((m) => MedicineReminder.fromMap(m, (m['id'] as String?) ?? ''))
+          .toList();
+    }
   }
 
   Future<void> saveMedicine(MedicineReminder medicine) async {
+    final cached = _readCache('medicines')
+        .map((m) => MedicineReminder.fromMap(m, (m['id'] as String?) ?? ''))
+        .toList();
+    final idx = cached.indexWhere((m) => m.id == medicine.id);
+    if (idx >= 0) {
+      cached[idx] = medicine;
+    } else {
+      cached.add(medicine);
+    }
+    _writeCache('medicines', cached.map((m) => m.toMap()).toList());
+
     final ref = _medicinesRef;
     if (ref == null) return;
     await ref.doc(medicine.id).set(medicine.toMap(), SetOptions(merge: true));
   }
 
   Future<void> deleteMedicine(String id) async {
+    final cached = _readCache('medicines')
+        .where((m) => m['id'] != id)
+        .toList();
+    _writeCache('medicines', cached);
+
     final ref = _medicinesRef;
     if (ref == null) return;
     await ref.doc(id).delete();
@@ -101,13 +177,33 @@ class FirestoreService {
   Future<List<MedicineHistory>> getHistory() async {
     final ref = _historyRef;
     if (ref == null) return [];
-    final snapshot = await ref.orderBy('takenAt', descending: true).get();
-    return snapshot.docs
-        .map((doc) => MedicineHistory.fromMap(doc.data(), doc.id))
-        .toList();
+    try {
+      final snapshot = await ref.orderBy('takenAt', descending: true).get();
+      final list = snapshot.docs
+          .map((doc) => MedicineHistory.fromMap(doc.data(), doc.id))
+          .toList();
+      _writeCache('history', list.map((h) => h.toMap()).toList());
+      return list;
+    } catch (e) {
+      debugPrint('Firestore getHistory fallback to local cache: $e');
+      return _readCache('history')
+          .map((h) => MedicineHistory.fromMap(h, (h['id'] as String?) ?? ''))
+          .toList();
+    }
   }
 
   Future<void> saveHistoryEntry(MedicineHistory entry) async {
+    final cached = _readCache('history')
+        .map((h) => MedicineHistory.fromMap(h, (h['id'] as String?) ?? ''))
+        .toList();
+    final idx = cached.indexWhere((h) => h.id == entry.id);
+    if (idx >= 0) {
+      cached[idx] = entry;
+    } else {
+      cached.insert(0, entry);
+    }
+    _writeCache('history', cached.map((h) => h.toMap()).toList());
+
     final ref = _historyRef;
     if (ref == null) return;
     await ref.doc(entry.id).set(entry.toMap(), SetOptions(merge: true));
@@ -132,10 +228,15 @@ class FirestoreService {
       status: status,
       isTaken: status == 'Taken',
     );
-    await doc.set(entry.toMap());
+    await saveHistoryEntry(entry);
   }
 
   Future<void> deleteHistoryEntry(String id) async {
+    final cached = _readCache('history')
+        .where((h) => h['id'] != id)
+        .toList();
+    _writeCache('history', cached);
+
     final ref = _historyRef;
     if (ref == null) return;
     await ref.doc(id).delete();
@@ -146,10 +247,19 @@ class FirestoreService {
   Future<List<FamilyMember>> getFamilyMembers() async {
     final ref = _familyRef;
     if (ref == null) return [];
-    final snapshot = await ref.get();
-    return snapshot.docs
-        .map((doc) => FamilyMember.fromMap(doc.data(), doc.id))
-        .toList();
+    try {
+      final snapshot = await ref.get();
+      final list = snapshot.docs
+          .map((doc) => FamilyMember.fromMap(doc.data(), doc.id))
+          .toList();
+      _writeCache('family_members', list.map((f) => f.toMap()).toList());
+      return list;
+    } catch (e) {
+      debugPrint('Firestore getFamilyMembers fallback to local cache: $e');
+      return _readCache('family_members')
+          .map((f) => FamilyMember.fromMap(f, (f['id'] as String?) ?? ''))
+          .toList();
+    }
   }
 
   static const String _inviteAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -171,11 +281,27 @@ class FirestoreService {
         ? member.inviteCode
         : _generateUniqueInviteCode();
     final saved = member.copyWith(id: docId, inviteCode: code);
+    final cached = _readCache('family_members')
+        .map((f) => FamilyMember.fromMap(f, (f['id'] as String?) ?? ''))
+        .toList();
+    final idx = cached.indexWhere((f) => f.id == docId);
+    if (idx >= 0) {
+      cached[idx] = saved;
+    } else {
+      cached.add(saved);
+    }
+    _writeCache('family_members', cached.map((f) => f.toMap()).toList());
+
     await ref.doc(docId).set(saved.toMap(), SetOptions(merge: true));
     return saved;
   }
 
   Future<void> deleteFamilyMember(String id) async {
+    final cached = _readCache('family_members')
+        .where((f) => f['id'] != id)
+        .toList();
+    _writeCache('family_members', cached);
+
     final ref = _familyRef;
     if (ref == null) return;
     await ref.doc(id).delete();
