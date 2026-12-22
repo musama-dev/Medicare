@@ -45,7 +45,16 @@ class _SplashScreenState extends State<SplashScreen>
       Future<void>.delayed(const Duration(milliseconds: 1400)),
     ]);
     if (!mounted) return;
-    final nextRoute = (results[0] as String?) ?? Routes.WELCOME;
+    var nextRoute = (results[0] as String?) ?? Routes.WELCOME;
+    if (nextRoute == Routes.DASHBOARD) {
+      final storage = GetStorage();
+      final lockEnabled =
+          (storage.read('privacy_lock_enabled') as bool?) ?? false;
+      final savedPin = (storage.read('privacy_lock_pin') as String?) ?? '';
+      if (lockEnabled && savedPin.length == 4) {
+        nextRoute = Routes.PRIVACY_LOCK;
+      }
+    }
     Get.offAllNamed(nextRoute);
   }
 

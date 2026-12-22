@@ -218,6 +218,8 @@ class AuthController extends GetxController {
       await _authService.logout();
 
       await _storage.remove('user');
+      await _storage.remove('privacy_lock_enabled');
+      await _storage.remove('privacy_lock_pin');
 
       user.value = null;
 
@@ -307,6 +309,8 @@ class AuthController extends GetxController {
 
       if (currentUser == null) {
         await _storage.remove('user');
+      await _storage.remove('privacy_lock_enabled');
+      await _storage.remove('privacy_lock_pin');
         user.value = null;
         return '/';
       }
@@ -328,6 +332,8 @@ class AuthController extends GetxController {
     } catch (e) {
       await _authService.logout();
       await _storage.remove('user');
+      await _storage.remove('privacy_lock_enabled');
+      await _storage.remove('privacy_lock_pin');
       user.value = null;
       return '/';
     }

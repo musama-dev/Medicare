@@ -801,7 +801,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '$medNamePreview • ${dose.dosage} ${_typeController.text}',
+                                        '$medNamePreview • ${dose.dosage.toLowerCase().contains(_typeController.text.trim().toLowerCase()) ? dose.dosage : '${dose.dosage} ${_typeController.text}'}',
                                         style: const TextStyle(
                                           color: AppColors.grey,
                                           fontSize: 12,

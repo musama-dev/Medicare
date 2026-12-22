@@ -33,6 +33,7 @@ class ProfileSettingsScreen extends StatefulWidget {
 class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   static const String _shareCaregiversKey = 'share_with_caregivers';
   static const String _privacyLockKey = 'privacy_lock_enabled';
+  static const String _privacyPinKey = 'privacy_lock_pin';
 
   final GetStorage _storage = GetStorage();
   bool _shareWithCaregivers = true;
@@ -154,6 +155,220 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _handlePrivacyLockToggle(bool enable) async {
+    if (enable) {
+      final formKey = GlobalKey<FormState>();
+      final pinCtrl = TextEditingController();
+      final confirmCtrl = TextEditingController();
+      final saved = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppColors.card,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (sheetCtx) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+          ),
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Set 4-Digit Privacy PIN',
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'This PIN will be required to unlock MediCare on startup.',
+                  style: TextStyle(color: AppColors.grey, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: pinCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  decoration: appInputDecoration(
+                    'Enter 4-digit PIN',
+                    Icons.lock_outline_rounded,
+                  ),
+                  validator: (v) {
+                    if (v == null || !RegExp(r'^\d{4}$').hasMatch(v)) {
+                      return 'Enter a valid 4-digit PIN';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: confirmCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  decoration: appInputDecoration(
+                    'Confirm 4-digit PIN',
+                    Icons.check_circle_outline_rounded,
+                  ),
+                  validator: (v) =>
+                      v != pinCtrl.text ? 'PINs do not match' : null,
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      if (!formKey.currentState!.validate()) return;
+                      await _storage.write(_privacyPinKey, pinCtrl.text);
+                      await _storage.write(_privacyLockKey, true);
+                      if (sheetCtx.mounted) Navigator.pop(sheetCtx, true);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.blue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Enable Privacy Lock',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (saved == true && mounted) {
+        setState(() => _appLock = true);
+        showAppSnack(context, message: 'Privacy Lock enabled');
+      }
+    } else {
+      final savedPin = (_storage.read(_privacyPinKey) as String?) ?? '';
+      if (savedPin.isEmpty) {
+        await _storage.write(_privacyLockKey, false);
+        setState(() => _appLock = false);
+        return;
+      }
+      final formKey = GlobalKey<FormState>();
+      final pinCtrl = TextEditingController();
+      final verified = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppColors.card,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (sheetCtx) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+          ),
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Verify Privacy PIN',
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Enter your current 4-digit PIN to disable Privacy Lock.',
+                  style: TextStyle(color: AppColors.grey, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: pinCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  decoration: appInputDecoration(
+                    'Current 4-digit PIN',
+                    Icons.lock_open_rounded,
+                  ),
+                  validator: (v) =>
+                      v != savedPin ? 'Incorrect PIN' : null,
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      if (!formKey.currentState!.validate()) return;
+                      await _storage.write(_privacyLockKey, false);
+                      await _storage.remove(_privacyPinKey);
+                      if (sheetCtx.mounted) Navigator.pop(sheetCtx, true);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.error,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Disable Privacy Lock',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (verified == true && mounted) {
+        setState(() => _appLock = false);
+        showAppSnack(context, message: 'Privacy Lock disabled');
+      }
+    }
   }
 
   Future<void> _confirmLogout(AuthController controller) async {
@@ -385,10 +600,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   _SwitchRow(
                     title: 'Privacy Lock',
                     value: _appLock,
-                    onChanged: (v) {
-                      setState(() => _appLock = v);
-                      _storage.write(_privacyLockKey, v);
-                    },
+                    onChanged: (v) => _handlePrivacyLockToggle(v),
                   ),
                   const Divider(height: 1, color: AppColors.border),
                   SettingsOptionTile(

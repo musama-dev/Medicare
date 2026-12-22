@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/email_service.dart';
@@ -67,6 +68,17 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     }
   }
 
+  String _roleHint(String role) {
+    switch (role) {
+      case 'Full Access':
+        return 'Can add, edit, and manage all medicines & schedules';
+      case 'View Only':
+        return 'Can view medication schedules and adherence status only';
+      default:
+        return 'Can view schedules, log doses & receive dose alerts';
+    }
+  }
+
   Future<void> _openMemberFormSheet({FamilyMember? existing, int? index}) async {
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
@@ -77,6 +89,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
     String role = existing?.accessRole ?? 'Caregiver';
     bool shared = existing?.sharedReminders ?? true;
+    bool sendInviteEmail = existing == null;
     bool saving = false;
 
     await showModalBottomSheet<void>(
@@ -84,259 +97,376 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
       isScrollControlled: true,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (context, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            12,
-            20,
-            MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+        builder: (context, setModalState) => ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetCtx).size.height * 0.9,
           ),
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    existing != null ? 'Edit Family Member' : 'Add Family Member',
-                    style: const TextStyle(
-                      color: AppColors.navy,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  LabeledFormField(
-                    label: 'Full Name',
-                    child: TextFormField(
-                      controller: nameCtrl,
-                      decoration: appInputDecoration(
-                        'Enter full name',
-                        Icons.person_outline_rounded,
-                      ),
-                      validator: (v) =>
-                          v == null || v.trim().isEmpty ? 'Name is required' : null,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  LabeledFormField(
-                    label: 'Relationship',
-                    child: DropdownPickerField(
-                      controller: relCtrl,
-                      hint: 'Select relationship',
-                      icon: Icons.people_outline_rounded,
-                      options: _relations,
-                      validator: (v) =>
-                          v == null || v.isEmpty ? 'Relationship is required' : null,
-                      onChanged: () => setModalState(() {}),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: LabeledFormField(
-                          label: 'Gender',
-                          child: DropdownPickerField(
-                            controller: genderCtrl,
-                            hint: 'Gender',
-                            icon: Icons.wc_rounded,
-                            options: _genders,
-                            validator: (v) =>
-                                v == null || v.isEmpty ? 'Required' : null,
-                            onChanged: () => setModalState(() {}),
-                          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+            ),
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: LabeledFormField(
-                          label: 'Date of Birth',
-                          child: TextFormField(
-                            controller: dobCtrl,
-                            readOnly: true,
-                            canRequestFocus: false,
-                            onTap: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: DateTime(1995),
-                                firstDate: DateTime(1900),
-                                lastDate: DateTime.now(),
-                              );
-                              if (picked == null) return;
-                              final d = picked.day.toString().padLeft(2, '0');
-                              final m = picked.month.toString().padLeft(2, '0');
-                              dobCtrl.text = '$d/$m/${picked.year}';
-                            },
-                            decoration: appInputDecoration(
-                              'DD/MM/YYYY',
-                              Icons.calendar_today_outlined,
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.blueSoft,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.person_add_alt_1_rounded,
+                            color: AppColors.blue,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                existing != null
+                                    ? 'Edit Family Member'
+                                    : 'Add Family Member',
+                                style: const TextStyle(
+                                  color: AppColors.navy,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const Text(
+                                'Manage caregiver access & shared dose alerts',
+                                style: TextStyle(
+                                  color: AppColors.grey,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => Navigator.pop(sheetCtx),
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: AppColors.bg,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppColors.border),
                             ),
-                            validator: (v) =>
-                                v == null || v.isEmpty ? 'Required' : null,
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: AppColors.grey,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  LabeledFormField(
-                    label: 'Caretaker Email (For Email Alerts)',
-                    child: TextFormField(
-                      controller: emailCtrl,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: appInputDecoration(
-                        'caretaker@example.com',
-                        Icons.email_outlined,
-                      ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  LabeledFormField(
-                    label: 'Phone Number',
-                    child: TextFormField(
-                      controller: phoneCtrl,
-                      keyboardType: TextInputType.phone,
-                      decoration: appInputDecoration(
-                        '+92 300 1234567',
-                        Icons.phone_outlined,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Access Management Role',
-                    style: TextStyle(
-                      color: AppColors.navy,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final r in _roles)
-                        ChoiceChip(
-                          label: Text(r),
-                          selected: role == r,
-                          onSelected: (_) => setModalState(() => role = r),
-                          selectedColor: AppColors.blue,
-                          backgroundColor: AppColors.bg,
-                          side: BorderSide(
-                            color: role == r ? AppColors.blue : AppColors.border,
-                          ),
-                          labelStyle: TextStyle(
-                            color: role == r ? Colors.white : AppColors.navy,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          showCheckmark: false,
+                    const SizedBox(height: 16),
+                    LabeledFormField(
+                      label: 'Full Name',
+                      child: TextFormField(
+                        controller: nameCtrl,
+                        textInputAction: TextInputAction.next,
+                        decoration: appInputDecoration(
+                          'Enter full name',
+                          Icons.person_outline_rounded,
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Shared Medicine Reminders',
+                        validator: (v) => v == null || v.trim().isEmpty
+                            ? 'Name is required'
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    LabeledFormField(
+                      label: 'Relationship',
+                      child: DropdownPickerField(
+                        controller: relCtrl,
+                        hint: 'Select relationship',
+                        icon: Icons.people_outline_rounded,
+                        options: _relations,
+                        validator: (v) => v == null || v.isEmpty
+                            ? 'Relationship is required'
+                            : null,
+                        onChanged: () => setModalState(() {}),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: LabeledFormField(
+                            label: 'Gender',
+                            child: DropdownPickerField(
+                              controller: genderCtrl,
+                              hint: 'Gender',
+                              icon: Icons.wc_rounded,
+                              options: _genders,
+                              validator: (v) =>
+                                  v == null || v.isEmpty ? 'Required' : null,
+                              onChanged: () => setModalState(() {}),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: LabeledFormField(
+                            label: 'Date of Birth',
+                            child: TextFormField(
+                              controller: dobCtrl,
+                              readOnly: true,
+                              canRequestFocus: false,
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: DateTime(1995),
+                                  firstDate: DateTime(1900),
+                                  lastDate: DateTime.now(),
+                                );
+                                if (picked == null) return;
+                                final d = picked.day.toString().padLeft(2, '0');
+                                final m =
+                                    picked.month.toString().padLeft(2, '0');
+                                dobCtrl.text = '$d/$m/${picked.year}';
+                              },
+                              decoration: appInputDecoration(
+                                'DD/MM/YYYY',
+                                Icons.calendar_today_outlined,
+                              ),
+                              validator: (v) =>
+                                  v == null || v.isEmpty ? 'Required' : null,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    LabeledFormField(
+                      label: 'Caretaker Email (For Invite & Alerts)',
+                      child: TextFormField(
+                        controller: emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) => setModalState(() {}),
+                        decoration: appInputDecoration(
+                          'caretaker@example.com',
+                          Icons.email_outlined,
+                        ),
+                        validator: (v) {
+                          final trimmed = v?.trim() ?? '';
+                          if (trimmed.isNotEmpty &&
+                              !GetUtils.isEmail(trimmed)) {
+                            return 'Enter a valid email address';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    LabeledFormField(
+                      label: 'Phone Number',
+                      child: TextFormField(
+                        controller: phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        decoration: appInputDecoration(
+                          '+92 300 1234567',
+                          Icons.phone_outlined,
+                        ),
+                        validator: (v) {
+                          final digits =
+                              (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+                          if ((v?.trim().isNotEmpty ?? false) &&
+                              digits.length < 7) {
+                            return 'Enter a valid phone number';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Access Management Role',
                       style: TextStyle(
                         color: AppColors.navy,
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    subtitle: const Text(
-                      'Send OneSignal alerts for shared doses',
-                      style: TextStyle(color: AppColors.grey, fontSize: 12),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final r in _roles)
+                          ChoiceChip(
+                            label: Text(r),
+                            selected: role == r,
+                            onSelected: (_) => setModalState(() => role = r),
+                            shape: const StadiumBorder(),
+                            selectedColor: AppColors.blue,
+                            backgroundColor: AppColors.bg,
+                            side: BorderSide(
+                              color:
+                                  role == r ? AppColors.blue : AppColors.border,
+                            ),
+                            labelStyle: TextStyle(
+                              color: role == r ? Colors.white : AppColors.navy,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            showCheckmark: false,
+                          ),
+                      ],
                     ),
-                    value: shared,
-                    onChanged: (v) => setModalState(() => shared = v),
-                    activeThumbColor: Colors.white,
-                    activeTrackColor: AppColors.blue,
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              if (!formKey.currentState!.validate()) return;
-                              setModalState(() => saving = true);
-                              final relation = relCtrl.text;
-                              final member = FamilyMember(
-                                nameCtrl.text.trim(),
-                                relation,
-                                FamilyMember.colorForRelation(relation),
-                                id: existing?.id ?? '',
-                                gender: genderCtrl.text,
-                                dateOfBirth: dobCtrl.text,
-                                email: emailCtrl.text.trim(),
-                                phone: phoneCtrl.text.trim(),
-                                accessRole: role,
-                                sharedReminders: shared,
-                                inviteCode: existing?.inviteCode ?? '',
-                              );
-                              try {
-                                final saved = await FirestoreService.instance
-                                    .saveFamilyMember(member);
-                                final hasEmail =
-                                    saved.email != null && saved.email!.trim().isNotEmpty;
-                                bool emailSent = false;
-                                if (hasEmail && existing == null) {
-                                  final code = await FirestoreService.instance
-                                      .createFamilyInvite(member: saved);
-                                  final inviteLink =
-                                      'https://medicare.app/invite/$code';
-                                  final senderName = FirebaseAuth
-                                          .instance.currentUser?.displayName ??
-                                      'MediCare User';
-                                  emailSent = await EmailService.instance
-                                      .sendFamilyInviteEmail(
-                                    recipientEmail: saved.email!.trim(),
-                                    caretakerName: saved.name,
-                                    senderName: senderName,
-                                    relation: saved.relation,
-                                    inviteCode: code,
-                                    inviteLink: inviteLink,
-                                  );
-                                }
-                                if (!mounted || !sheetCtx.mounted) return;
-                                setState(() {
-                                  if (index != null) {
-                                    FamilyMembersScreen.members[index] = saved;
-                                  } else {
-                                    FamilyMembersScreen.members.add(saved);
-                                  }
-                                });
-                                Navigator.pop(sheetCtx);
-                                showAppSnack(
-                                  this.context,
-                                  message: existing != null
-                                      ? '${saved.name} updated'
-                                      : (hasEmail
-                                          ? (emailSent
-                                              ? '${saved.name} added & invite email sent to ${saved.email}'
-                                              : '${saved.name} added! Invite code: ${saved.inviteCode}')
-                                          : '${saved.name} added to family care'),
+                    const SizedBox(height: 6),
+                    Text(
+                      _roleHint(role),
+                      style: const TextStyle(
+                        color: AppColors.grey,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Shared Medicine Reminders',
+                        style: TextStyle(
+                          color: AppColors.navy,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Send OneSignal & email alerts for shared doses',
+                        style: TextStyle(color: AppColors.grey, fontSize: 12),
+                      ),
+                      value: shared,
+                      onChanged: (v) => setModalState(() => shared = v),
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: AppColors.blue,
+                    ),
+                    if (emailCtrl.text.trim().isNotEmpty)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Send Invite Link to Email',
+                          style: TextStyle(
+                            color: AppColors.navy,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Send unique invite link for instant sync',
+                          style: TextStyle(color: AppColors.grey, fontSize: 12),
+                        ),
+                        value: sendInviteEmail,
+                        onChanged: (v) =>
+                            setModalState(() => sendInviteEmail = v),
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: AppColors.green,
+                      ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      height: 50,
+                      child: ElevatedButton(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                if (!formKey.currentState!.validate()) return;
+                                setModalState(() => saving = true);
+                                final relation = relCtrl.text;
+                                final member = FamilyMember(
+                                  nameCtrl.text.trim(),
+                                  relation,
+                                  FamilyMember.colorForRelation(relation),
+                                  id: existing?.id ?? '',
+                                  gender: genderCtrl.text,
+                                  dateOfBirth: dobCtrl.text,
+                                  email: emailCtrl.text.trim(),
+                                  phone: phoneCtrl.text.trim(),
+                                  accessRole: role,
+                                  sharedReminders: shared,
+                                  inviteCode: existing?.inviteCode ?? '',
+                                  linkedUid: existing?.linkedUid,
+                                  isConnected: existing?.isConnected ?? false,
                                 );
-                              } catch (e) {
+                                try {
+                                  final saved = await FirestoreService.instance
+                                      .saveFamilyMember(member);
+                                  final hasEmail = saved.email != null &&
+                                      saved.email!.trim().isNotEmpty;
+                                  bool emailSent = false;
+                                  if (hasEmail && sendInviteEmail) {
+                                    final code = await FirestoreService.instance
+                                        .createFamilyInvite(member: saved);
+                                    final inviteLink =
+                                        'https://medicare.app/invite/$code';
+                                    final senderName = FirebaseAuth.instance
+                                            .currentUser?.displayName ??
+                                        'MediCare User';
+                                    emailSent = await EmailService.instance
+                                        .sendFamilyInviteEmail(
+                                      recipientEmail: saved.email!.trim(),
+                                      caretakerName: saved.name,
+                                      senderName: senderName,
+                                      relation: saved.relation,
+                                      inviteCode: code,
+                                      inviteLink: inviteLink,
+                                    );
+                                  }
+                                  if (!mounted || !sheetCtx.mounted) return;
+                                  setState(() {
+                                    if (index != null) {
+                                      FamilyMembersScreen.members[index] =
+                                          saved;
+                                    } else {
+                                      FamilyMembersScreen.members.add(saved);
+                                    }
+                                  });
+                                  Navigator.pop(sheetCtx);
+                                  showAppSnack(
+                                    this.context,
+                                    message: existing != null
+                                        ? (sendInviteEmail && hasEmail
+                                            ? (emailSent
+                                                ? '${saved.name} updated & invite emailed'
+                                                : '${saved.name} updated! Invite code: ${saved.inviteCode}')
+                                            : '${saved.name} updated')
+                                        : (hasEmail && sendInviteEmail
+                                            ? (emailSent
+                                                ? '${saved.name} added & invite email sent to ${saved.email}'
+                                                : '${saved.name} added! Invite code: ${saved.inviteCode}')
+                                            : '${saved.name} added to family care'),
+                                  );
+                                } catch (e) {
                                 if (mounted) {
                                   showAppSnack(
                                     this.context,
@@ -381,6 +511,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 

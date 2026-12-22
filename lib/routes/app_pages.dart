@@ -18,6 +18,7 @@ import '../screens/medicine_details_screen.dart';
 import '../screens/medicine_reminders_screen.dart';
 import '../screens/notification_settings_screen.dart';
 import '../screens/notifications_screen.dart';
+import '../screens/privacy_lock_screen.dart';
 import '../screens/profile_settings_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/splash_screen.dart';
@@ -97,6 +98,10 @@ class AppPages {
     GetPage(
       name: Routes.NOTIFICATION_SETTINGS,
       page: () => const NotificationSettingsScreen(),
+    ),
+    GetPage(
+      name: Routes.PRIVACY_LOCK,
+      page: () => const PrivacyLockScreen(),
     ),
   ];
 }

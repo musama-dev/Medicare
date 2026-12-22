@@ -17,4 +17,5 @@ abstract class Routes {
   static const PROFILE = '/profile';
   static const CHANGE_PASSWORD = '/change-password';
   static const NOTIFICATION_SETTINGS = '/notification-settings';
+  static const PRIVACY_LOCK = '/privacy-lock';
 }
