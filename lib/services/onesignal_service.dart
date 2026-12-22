@@ -14,7 +14,8 @@ class OneSignalService {
 
   // OneSignal App Configuration
   static const String oneSignalAppId = '8f58cfde-4fb2-45ad-9975-6f73fef782f6';
-  static const String oneSignalRestApiKey = 'YOUR_ONESIGNAL_REST_API_KEY';
+  static const String oneSignalRestApiKey =
+      String.fromEnvironment('ONESIGNAL_REST_API_KEY');
 
   bool _initialized = false;
 
@@ -96,10 +97,12 @@ class OneSignalService {
 
     // 2. Trigger OneSignal REST API Push Notification
     try {
-      final url = Uri.parse('https://onesignal.com/api/v1/notifications');
+      final url = Uri.parse('https://api.onesignal.com/notifications');
+      final authScheme =
+          oneSignalRestApiKey.startsWith('os_v2_') ? 'Key' : 'Basic';
       final headers = {
         'Content-Type': 'application/json; charset=utf-8',
-        'Authorization': 'Basic $oneSignalRestApiKey',
+        'Authorization': '$authScheme $oneSignalRestApiKey',
       };
       final payload = <String, dynamic>{
         'app_id': oneSignalAppId,
