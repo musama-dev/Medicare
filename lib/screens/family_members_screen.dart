@@ -676,10 +676,27 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
         'Family Members',
         showBack: false,
         actions: [
-          IconButton(
-            onPressed: () => _openInviteSheet(),
-            tooltip: 'Invite Link',
-            icon: const Icon(Icons.share_outlined, color: AppColors.blue),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _openInviteSheet(),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    color: AppColors.blueSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.share_outlined,
+                    color: AppColors.blue,
+                    size: 18,
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -787,6 +804,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
         backgroundColor: AppColors.blue,
         foregroundColor: Colors.white,
         elevation: 2,
+        shape: const StadiumBorder(),
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: const Text('Add Member', style: TextStyle(fontWeight: FontWeight.w600)),
       ),
@@ -801,6 +819,26 @@ class FamilyMemberCard extends StatelessWidget {
 
   const FamilyMemberCard({super.key, required this.member, this.onTap});
 
+  String _initials(String name) {
+    final parts =
+        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'FM';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
+
+  Color _roleFg(String role) {
+    if (role == 'Full Access') return AppColors.green;
+    if (role == 'View Only') return AppColors.warning;
+    return AppColors.blue;
+  }
+
+  Color _roleBg(String role) {
+    if (role == 'Full Access') return AppColors.greenSoft;
+    if (role == 'View Only') return AppColors.warningSoft;
+    return AppColors.blueSoft;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -811,43 +849,54 @@ class FamilyMemberCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap ?? () {},
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
             child: Row(
               children: [
                 CircleAvatar(
-                  radius: 25,
+                  radius: 23,
                   backgroundColor: member.color.withValues(alpha: 0.14),
-                  child: Icon(Icons.person_rounded, color: member.color, size: 26),
+                  child: Text(
+                    _initials(member.name),
+                    style: TextStyle(
+                      color: member.color,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Expanded(
-                            child: Text(
-                              member.name,
-                              style: const TextStyle(
-                                color: AppColors.navy,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
+                          Text(
+                            member.name,
+                            style: const TextStyle(
+                              color: AppColors.navy,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: AppColors.blueSoft,
+                              color: _roleBg(member.accessRole),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               member.accessRole,
-                              style: const TextStyle(
-                                color: AppColors.blue,
+                              style: TextStyle(
+                                color: _roleFg(member.accessRole),
                                 fontSize: 11,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -855,14 +904,20 @@ class FamilyMemberCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${member.relation} • ${member.sharedReminders ? 'Shared Reminders On' : 'Alerts Muted'}',
-                        style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+                        '${member.relation} • ${member.sharedReminders ? 'Shared reminders on' : 'Alerts muted'}',
+                        style: const TextStyle(
+                          color: AppColors.grey,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 6),
-                const Icon(Icons.chevron_right_rounded, color: AppColors.muted, size: 22),
+                const Icon(
+                  Icons.more_vert_rounded,
+                  color: AppColors.grey,
+                  size: 20,
+                ),
               ],
             ),
           ),

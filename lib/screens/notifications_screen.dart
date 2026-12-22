@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
+import '../services/onesignal_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'app_widgets.dart';
 import 'medicine_details_screen.dart';
@@ -15,7 +16,13 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  static const _categories = ['All', 'Upcoming', 'Reminders', 'Missed', 'Family'];
+  static const _categories = [
+    'All',
+    'Upcoming',
+    'Missed',
+    'Family',
+    'Reminders',
+  ];
 
   final List<AppNotificationItem> _items = [];
   final List<MedicineReminder> _medicines = [];
@@ -40,42 +47,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       final stored = results[0] as List<AppNotificationItem>;
       final medicines = results[1] as List<MedicineReminder>;
 
-      final List<AppNotificationItem> merged = List.of(stored);
-      if (merged.isEmpty) {
-        final now = DateTime.now();
-        for (final med in medicines.take(3)) {
-          merged.add(
-            AppNotificationItem(
-              id: 'med_${med.id}',
-              title: '${med.name} • ${med.time}',
-              body: '${med.dosage} scheduled (${med.frequency})${med.familyMemberName != null ? ' for ${med.familyMemberName}' : ''}.',
-              category: med.status == 'Missed' ? 'Missed' : 'Upcoming',
-              medicineId: med.id,
-              createdAt: now,
-            ),
-          );
-        }
-        if (merged.isEmpty) {
-          merged.addAll([
-            AppNotificationItem(
-              id: 'welcome_onesignal',
-              title: 'OneSignal Push Active',
-              body: 'Smart reminders, missed dose alerts, and family notifications are enabled.',
-              category: 'Reminders',
-              createdAt: now,
-            ),
-            AppNotificationItem(
-              id: 'sample_family',
-              title: 'Family Care Ready',
-              body: 'Assign medicines to family members to receive shared OneSignal alerts.',
-              category: 'Family',
-              createdAt: now.subtract(const Duration(hours: 2)),
-              isRead: true,
-            ),
-          ]);
-        }
-      }
-
       if (!mounted) return;
       setState(() {
         _medicines
@@ -83,7 +54,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ..addAll(medicines);
         _items
           ..clear()
-          ..addAll(merged);
+          ..addAll(stored);
       });
     } catch (e) {
       debugPrint('Error loading notifications: $e');
@@ -93,21 +64,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _sendTestPush() async {
-    final now = DateTime.now();
-    final testItem = AppNotificationItem(
-      id: 'push_${now.microsecondsSinceEpoch}',
-      title: 'OneSignal Reminder Alert',
-      body: 'Time to take your scheduled medication. Tap to view schedule details.',
+    final firstMed = _medicines.isNotEmpty ? _medicines.first : null;
+    await OneSignalService().sendMedicinePushNotification(
+      title: firstMed != null
+          ? '${firstMed.name} Reminder'
+          : 'MediCare Reminder Alert',
+      body: firstMed != null
+          ? 'Time to take ${firstMed.name} (${firstMed.dosage}) scheduled at ${firstMed.time}.'
+          : 'OneSignal push notification channel is active and working.',
+      medicineId: firstMed?.id,
       category: 'Reminders',
-      medicineId: _medicines.isNotEmpty ? _medicines.first.id : null,
-      createdAt: now,
     );
-    await FirestoreService.instance.saveNotification(testItem);
     if (!mounted) return;
-    setState(() => _items.insert(0, testItem));
+    await _loadNotifications();
+    if (!mounted) return;
     showAppSnack(
       context,
-      message: 'OneSignal test notification dispatched',
+      message: 'OneSignal notification dispatched',
       icon: Icons.notifications_active_rounded,
       iconColor: AppColors.blue,
     );
@@ -125,7 +98,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _onTapNotification(AppNotificationItem item, int index) async {
-    if (!item.isRead) {
+    if (!item.isRead && index >= 0) {
       final updated = item.copyWith(isRead: true);
       setState(() => _items[index] = updated);
       await FirestoreService.instance.saveNotification(updated);
@@ -136,7 +109,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       if (med != null) {
         await Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => MedicineDetailsScreen(medicine: med)),
+          MaterialPageRoute(
+            builder: (_) => MedicineDetailsScreen(medicine: med),
+          ),
         );
         _loadNotifications();
       }
@@ -215,9 +190,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     foregroundColor: Colors.white,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
-                  child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w600)),
+                  child: const Text(
+                    'Done',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),
@@ -237,6 +217,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (diff.inMinutes < 1) return 'Just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
     if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
     final d = dt.day.toString().padLeft(2, '0');
     final m = dt.month.toString().padLeft(2, '0');
     return '$d/$m/${dt.year}';
@@ -259,7 +240,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               onPressed: _markAllRead,
               child: const Text(
                 'Mark all read',
-                style: TextStyle(color: AppColors.blue, fontWeight: FontWeight.w600, fontSize: 13),
+                style: TextStyle(
+                  color: AppColors.blue,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
             ),
           IconButton(
@@ -276,6 +261,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
+              // OneSignal Push Card
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: appCardDecoration(),
@@ -284,21 +270,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     Row(
                       children: [
                         Container(
-                          width: 46,
-                          height: 46,
+                          width: 44,
+                          height: 44,
                           decoration: BoxDecoration(
                             color: _prefs.oneSignalPush
-                                ? AppColors.greenSoft
+                                ? AppColors.blueSoft
                                 : AppColors.warningSoft,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
-                            Icons.notifications_active_rounded,
-                            color: _prefs.oneSignalPush ? AppColors.green : AppColors.warning,
-                            size: 24,
+                            Icons.notifications_active_outlined,
+                            color: _prefs.oneSignalPush
+                                ? AppColors.blue
+                                : AppColors.warning,
+                            size: 22,
                           ),
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,32 +297,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                     'OneSignal Push',
                                     style: TextStyle(
                                       color: AppColors.navy,
-                                      fontSize: 16,
+                                      fontSize: 15.5,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   StatusPill(
-                                    status: _prefs.oneSignalPush ? 'Active' : 'Paused',
+                                    status: _prefs.oneSignalPush
+                                        ? 'Active'
+                                        : 'Paused',
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 3),
+                              const SizedBox(height: 2),
                               const Text(
-                                'Real-time dose, missed & family push alerts',
-                                style: TextStyle(color: AppColors.grey, fontSize: 12.5),
+                                'Real-time dose & family alerts',
+                                style: TextStyle(
+                                  color: AppColors.grey,
+                                  fontSize: 12,
+                                ),
                               ),
                             ],
                           ),
                         ),
                         Switch(
                           value: _prefs.oneSignalPush,
-                          onChanged: (v) => setState(() => _prefs.oneSignalPush = v),
+                          onChanged: (v) =>
+                              setState(() => _prefs.oneSignalPush = v),
                           activeThumbColor: Colors.white,
                           activeTrackColor: AppColors.blue,
                           inactiveThumbColor: Colors.white,
                           inactiveTrackColor: const Color(0xFFCBD5E1),
-                          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+                          trackOutlineColor:
+                              const WidgetStatePropertyAll(Colors.transparent),
                         ),
                       ],
                     ),
@@ -343,12 +338,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         onPressed: _sendTestPush,
-                        icon: const Icon(Icons.send_rounded, size: 17),
-                        label: const Text('Send Test OneSignal Alert'),
+                        icon: const Icon(Icons.send_rounded, size: 16),
+                        label: const Text(
+                          'Send Test OneSignal Alert',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.blue,
                           side: const BorderSide(color: AppColors.border),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -359,6 +360,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+
+              // Category Filter Chips
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -367,7 +370,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ChoiceChip(
                         label: Text(category),
                         selected: _selectedCategory == category,
-                        onSelected: (_) => setState(() => _selectedCategory = category),
+                        onSelected: (_) =>
+                            setState(() => _selectedCategory = category),
+                        shape: const StadiumBorder(),
                         selectedColor: AppColors.blue,
                         backgroundColor: AppColors.card,
                         side: BorderSide(
@@ -379,7 +384,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           color: _selectedCategory == category
                               ? Colors.white
                               : AppColors.navy,
-                          fontSize: 13,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                         ),
                         showCheckmark: false,
@@ -390,37 +395,41 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+
               if (_isLoading && _items.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 36),
-                  child: Center(child: CircularProgressIndicator(color: AppColors.blue)),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.blue),
+                  ),
                 )
               else if (filtered.isEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
                   decoration: appCardDecoration(),
-                  child: Column(
+                  child: const Column(
                     children: [
                       CircleAvatar(
                         radius: 28,
                         backgroundColor: AppColors.blueSoft,
-                        child: const Icon(
+                        child: Icon(
                           Icons.notifications_none_rounded,
                           color: AppColors.blue,
                           size: 28,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'No notifications here',
+                      SizedBox(height: 12),
+                      Text(
+                        'No notifications yet',
                         style: TextStyle(
                           color: AppColors.navy,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      const Text(
+                      SizedBox(height: 4),
+                      Text(
                         'Upcoming reminders, missed doses, and family alerts will appear here.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: AppColors.grey, fontSize: 13),
@@ -429,13 +438,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   ),
                 )
               else
-                for (var i = 0; i < filtered.length; i++) ...[
+                for (final item in filtered) ...[
                   _NotificationTile(
-                    item: filtered[i],
-                    timeLabel: _relativeTime(filtered[i].createdAt),
+                    item: item,
+                    timeLabel: _relativeTime(item.createdAt),
                     onTap: () => _onTapNotification(
-                      filtered[i],
-                      _items.indexWhere((e) => e.id == filtered[i].id),
+                      item,
+                      _items.indexWhere((e) => e.id == item.id),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -473,13 +482,13 @@ class _NotificationTile extends StatelessWidget {
         break;
       case 'Family':
         icon = Icons.groups_rounded;
-        fg = AppColors.green;
-        bg = AppColors.greenSoft;
+        fg = AppColors.blue;
+        bg = AppColors.blueSoft;
         break;
       case 'Upcoming':
         icon = Icons.schedule_rounded;
-        fg = AppColors.warning;
-        bg = AppColors.warningSoft;
+        fg = AppColors.blue;
+        bg = AppColors.blueSoft;
         break;
       default:
         icon = Icons.medication_rounded;
@@ -489,7 +498,9 @@ class _NotificationTile extends StatelessWidget {
 
     return Container(
       decoration: appCardDecoration(
-        borderColor: item.isRead ? AppColors.border : AppColors.blue.withValues(alpha: 0.35),
+        borderColor: item.isRead
+            ? AppColors.border
+            : AppColors.blue.withValues(alpha: 0.35),
       ),
       child: Material(
         color: Colors.transparent,
@@ -497,20 +508,20 @@ class _NotificationTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.all(14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 42,
-                  height: 42,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     color: bg,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(icon, color: fg, size: 22),
+                  child: Icon(icon, color: fg, size: 20),
                 ),
-                const SizedBox(width: 13),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -518,57 +529,71 @@ class _NotificationTile extends StatelessWidget {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              item.title,
-                              style: TextStyle(
-                                color: AppColors.navy,
-                                fontSize: 15,
-                                fontWeight: item.isRead ? FontWeight.w600 : FontWeight.w700,
-                              ),
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    item.title,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: AppColors.navy,
+                                      fontSize: 14.5,
+                                      fontWeight: item.isRead
+                                          ? FontWeight.w600
+                                          : FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                if (!item.isRead)
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    margin: const EdgeInsets.only(left: 6),
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.blue,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                          if (!item.isRead)
-                            Container(
-                              width: 8,
-                              height: 8,
-                              margin: const EdgeInsets.only(left: 6),
-                              decoration: const BoxDecoration(
-                                color: AppColors.blue,
-                                shape: BoxShape.circle,
-                              ),
+                          const SizedBox(width: 8),
+                          Text(
+                            timeLabel,
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 11.5,
                             ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
                       Text(
                         item.body,
-                        style: const TextStyle(color: AppColors.grey, fontSize: 13, height: 1.4),
+                        style: const TextStyle(
+                          color: AppColors.grey,
+                          fontSize: 12.5,
+                          height: 1.4,
+                        ),
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: AppColors.bg,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Text(
-                              item.category,
-                              style: const TextStyle(
-                                color: AppColors.grey,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          item.category,
+                          style: TextStyle(
+                            color: fg,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const Spacer(),
-                          Text(
-                            timeLabel,
-                            style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
@@ -616,7 +641,8 @@ class _SheetSwitch extends StatelessWidget {
             activeTrackColor: AppColors.blue,
             inactiveThumbColor: Colors.white,
             inactiveTrackColor: const Color(0xFFCBD5E1),
-            trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+            trackOutlineColor:
+                const WidgetStatePropertyAll(Colors.transparent),
           ),
         ],
       ),
