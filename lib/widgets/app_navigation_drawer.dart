@@ -31,7 +31,7 @@ class AppNavigationDrawer extends StatelessWidget {
               decoration: const BoxDecoration(
                 color: AppColors.blue,
                 image: DecorationImage(
-                  image: AssetImage('assets/medicine2.png'),
+                  image: AssetImage('assets/medicare_logo_png.png'),
                   fit: BoxFit.cover,
                   opacity: 0.08,
                 ),

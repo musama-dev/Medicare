@@ -13,6 +13,18 @@ class AuthController extends GetxController {
 
   final Rxn<UserModel> user = Rxn<UserModel>();
 
+  static const String _rememberedEmailKey = 'remembered_email';
+
+  String get rememberedEmail => (_storage.read(_rememberedEmailKey) as String?) ?? '';
+
+  Future<void> setRememberedEmail(String email, bool remember) async {
+    if (remember && email.trim().isNotEmpty) {
+      await _storage.write(_rememberedEmailKey, email.trim());
+    } else {
+      await _storage.remove(_rememberedEmailKey);
+    }
+  }
+
   bool get isLoggedIn => _authService.currentUser != null;
 
   String? validateRegistration({
@@ -29,8 +41,16 @@ class AuthController extends GetxController {
       return 'Please enter a valid email';
     }
 
-    if (password.length < 6) {
-      return 'Password must be at least 6 characters';
+    if (password.length < 8) {
+      return 'Password must be at least 8 characters';
+    }
+
+    if (!RegExp(r'[0-9]').hasMatch(password)) {
+      return 'Password must include at least one number';
+    }
+
+    if (!RegExp(r'[^A-Za-z0-9]').hasMatch(password)) {
+      return 'Password must include at least one symbol';
     }
 
     if (password != confirmPassword) {
