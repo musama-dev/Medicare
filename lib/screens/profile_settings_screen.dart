@@ -1,9 +1,10 @@
+import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import '../controllers/auth_controller.dart';
-import '../models/user_model.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
 import '../widgets/app_navigation_drawer.dart';
@@ -50,12 +51,160 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     _appLock = (_storage.read(_privacyLockKey) as bool?) ?? false;
   }
 
-  String _initials(String name) {
-    final parts =
-        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'MC';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first[0] + parts.last[0]).toUpperCase();
+  final ImagePicker _picker = ImagePicker();
+
+  Future<void> _pickAndUploadPhoto(
+    AuthController controller,
+    ImageSource source,
+  ) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 400,
+        maxHeight: 400,
+        imageQuality: 65,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final b64 = base64Encode(bytes);
+      await controller.updateProfilePhoto(b64);
+      if (!mounted) return;
+      showAppSnack(context, message: 'Profile picture updated');
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        message: 'Could not update profile picture',
+        backgroundColor: AppColors.error,
+        icon: Icons.error_outline_rounded,
+        iconColor: Colors.white,
+      );
+    }
+  }
+
+  void _openPhotoOptionsSheet(AuthController controller) {
+    final hasPhoto =
+        controller.user.value?.photoBase64?.isNotEmpty == true;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Profile Picture',
+                style: TextStyle(
+                  color: AppColors.navy,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.blueSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.photo_library_outlined,
+                    color: AppColors.blue,
+                  ),
+                ),
+                title: const Text(
+                  'Choose from Gallery',
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _pickAndUploadPhoto(controller, ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.greenSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.camera_alt_outlined,
+                    color: AppColors.green,
+                  ),
+                ),
+                title: const Text(
+                  'Take Photo',
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _pickAndUploadPhoto(controller, ImageSource.camera);
+                },
+              ),
+              if (hasPhoto)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.errorSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: AppColors.error,
+                    ),
+                  ),
+                  title: const Text(
+                    'Remove Photo',
+                    style: TextStyle(
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(sheetCtx);
+                    await controller.updateProfilePhoto(null);
+                    if (mounted) {
+                      showAppSnack(context, message: 'Profile picture removed');
+                    }
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _openEditProfileSheet(AuthController controller) {
@@ -124,11 +273,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     final trimmed = nameCtrl.text.trim();
                     await FirestoreService.instance.updateUserName(trimmed);
                     if (currentUser != null) {
-                      final updatedUser = UserModel(
-                        uid: currentUser.uid,
-                        fullName: trimmed,
-                        email: currentUser.email,
-                      );
+                      final updatedUser = currentUser.copyWith(fullName: trimmed);
                       controller.user.value = updatedUser;
                       await _storage.write('user', updatedUser.toMap());
                     }
@@ -448,16 +593,35 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
                 return Row(
                   children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor: AppColors.blue,
-                      child: Text(
-                        _initials(fullName),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
+                    GestureDetector(
+                      onTap: () => _openPhotoOptionsSheet(controller),
+                      child: Stack(
+                        children: [
+                          UserAvatar(
+                            name: fullName,
+                            photoBase64: user?.photoBase64,
+                            radius: 28,
+                            fontSize: 18,
+                          ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: AppColors.blue,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 2),
+                              ),
+                              child: const Icon(
+                                Icons.camera_alt_rounded,
+                                color: Colors.white,
+                                size: 11,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 14),

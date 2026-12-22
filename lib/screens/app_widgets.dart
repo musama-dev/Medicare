@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'dashboardscreen.dart';
 import 'family_members_screen.dart';
@@ -379,6 +381,67 @@ class DropdownPickerField extends StatelessWidget {
             ),
             validator: validator,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class UserAvatar extends StatelessWidget {
+  final String name;
+  final String? photoBase64;
+  final double radius;
+  final Color backgroundColor;
+  final Color textColor;
+  final double fontSize;
+
+  const UserAvatar({
+    super.key,
+    required this.name,
+    this.photoBase64,
+    this.radius = 22,
+    this.backgroundColor = AppColors.blue,
+    this.textColor = Colors.white,
+    this.fontSize = 15,
+  });
+
+  String _initials(String raw) {
+    final parts =
+        raw.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'MC';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
+
+  Uint8List? _decodePhoto() {
+    final raw = photoBase64;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return base64Decode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _decodePhoto();
+    if (bytes != null) {
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: backgroundColor,
+        backgroundImage: MemoryImage(bytes),
+      );
+    }
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: backgroundColor,
+      child: Text(
+        _initials(name),
+        style: TextStyle(
+          color: textColor,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );

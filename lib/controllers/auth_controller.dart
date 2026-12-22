@@ -4,6 +4,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/user_model.dart';
 import '../services/firebase_auth_service.dart';
+import '../services/firestore_service.dart';
 
 class AuthController extends GetxController {
   final FirebaseAuthService _authService = FirebaseAuthService();
@@ -159,10 +160,12 @@ class AuthController extends GetxController {
       }
 
       String fullName = currentUser.displayName ?? '';
+      String? photoBase64;
       try {
         final doc = await _authService.getUserFromFirestore(currentUser.uid);
         if (doc.exists && doc.data() != null) {
           fullName = doc.data()!['fullName'] ?? fullName;
+          photoBase64 = doc.data()!['photoBase64'] as String?;
         }
       } catch (_) {}
 
@@ -170,6 +173,7 @@ class AuthController extends GetxController {
         uid: currentUser.uid,
         fullName: fullName,
         email: currentUser.email ?? '',
+        photoBase64: photoBase64,
       );
 
       await _storage.write('user', userModel.toMap());
@@ -244,10 +248,12 @@ class AuthController extends GetxController {
 
       if (currentUser.emailVerified) {
         String fullName = currentUser.displayName ?? '';
+        String? photoBase64;
         try {
           final doc = await _authService.getUserFromFirestore(currentUser.uid);
           if (doc.exists && doc.data() != null) {
             fullName = doc.data()!['fullName'] ?? fullName;
+            photoBase64 = doc.data()!['photoBase64'] as String?;
           }
         } catch (_) {}
 
@@ -255,6 +261,7 @@ class AuthController extends GetxController {
           uid: currentUser.uid,
           fullName: fullName,
           email: currentUser.email ?? '',
+          photoBase64: photoBase64,
         );
 
         await _storage.write('user', userModel.toMap());
@@ -319,10 +326,29 @@ class AuthController extends GetxController {
         return '/verify-email';
       }
 
+      String fullName = currentUser.displayName ?? '';
+      String? photoBase64;
+      final cachedRaw = _storage.read('user');
+      if (cachedRaw is Map && cachedRaw['uid'] == currentUser.uid) {
+        photoBase64 = cachedRaw['photoBase64'] as String?;
+        if (fullName.isEmpty) {
+          fullName = (cachedRaw['fullName'] as String?) ?? '';
+        }
+      }
+      try {
+        final doc = await _authService.getUserFromFirestore(currentUser.uid);
+        if (doc.exists && doc.data() != null) {
+          fullName = doc.data()!['fullName'] ?? fullName;
+          photoBase64 =
+              (doc.data()!['photoBase64'] as String?) ?? photoBase64;
+        }
+      } catch (_) {}
+
       final userModel = UserModel(
         uid: currentUser.uid,
-        fullName: currentUser.displayName ?? '',
+        fullName: fullName,
         email: currentUser.email ?? '',
+        photoBase64: photoBase64,
       );
 
       await _storage.write('user', userModel.toMap());
@@ -347,5 +373,18 @@ class AuthController extends GetxController {
         Map<String, dynamic>.from(data),
       );
     }
+  }
+
+  Future<void> updateProfilePhoto(String? photoBase64) async {
+    final current = user.value;
+    if (current != null) {
+      final updated = current.copyWith(
+        photoBase64: photoBase64,
+        clearPhoto: photoBase64 == null || photoBase64.isEmpty,
+      );
+      user.value = updated;
+      await _storage.write('user', updated.toMap());
+    }
+    await FirestoreService.instance.updateUserPhoto(photoBase64);
   }
 }

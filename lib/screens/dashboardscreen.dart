@@ -116,14 +116,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return '${_weekdays[now.weekday - 1]}, ${_months[now.month - 1]} ${now.day}';
   }
 
-  String _initials(String name) {
-    final parts =
-        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'MC';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first[0] + parts.last[0]).toUpperCase();
-  }
-
   Future<void> _quickTakeMedicine(MedicineReminder med) async {
     final updated = med.copyWith(status: 'Taken');
     await FirestoreService.instance.saveMedicine(updated);
@@ -257,7 +249,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const SizedBox(width: 10),
                     Obx(() {
-                      final name = auth.user.value?.fullName ?? 'MC';
+                      final user = auth.user.value;
+                      final name = user?.fullName ?? 'MC';
                       return GestureDetector(
                         onTap: () => Navigator.push(
                           context,
@@ -266,21 +259,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                         ),
                         child: Container(
-                          width: 40,
-                          height: 40,
                           decoration: BoxDecoration(
-                            color: AppColors.blueSoft,
                             shape: BoxShape.circle,
                             border: Border.all(color: AppColors.border),
                           ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            _initials(name),
-                            style: const TextStyle(
-                              color: AppColors.blue,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
+                          child: UserAvatar(
+                            name: name,
+                            photoBase64: user?.photoBase64,
+                            radius: 20,
+                            backgroundColor: AppColors.blueSoft,
+                            textColor: AppColors.blue,
+                            fontSize: 13.5,
                           ),
                         ),
                       );

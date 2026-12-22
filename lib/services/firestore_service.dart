@@ -599,4 +599,13 @@ class FirestoreService {
       SetOptions(merge: true),
     );
   }
+
+  Future<void> updateUserPhoto(String? photoBase64) async {
+    final doc = _userDoc;
+    if (doc == null) return;
+    await doc.set(
+      {'photoBase64': photoBase64, 'updatedAt': FieldValue.serverTimestamp()},
+      SetOptions(merge: true),
+    );
+  }
 }

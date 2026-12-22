@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../controllers/auth_controller.dart';
 import '../routes/app_routes.dart';
+import '../screens/app_widgets.dart' show UserAvatar;
 import '../theme/app_theme.dart';
 
 class AppNavigationDrawer extends StatelessWidget {
@@ -12,14 +13,6 @@ class AppNavigationDrawer extends StatelessWidget {
     super.key,
     this.currentRoute = Routes.DASHBOARD,
   });
-
-  String _initials(String name) {
-    final parts =
-        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'MC';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first[0] + parts.last[0]).toUpperCase();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -110,17 +103,13 @@ class AppNavigationDrawer extends StatelessWidget {
                   const SizedBox(height: 18),
                   Row(
                     children: [
-                      CircleAvatar(
+                      UserAvatar(
+                        name: fullName,
+                        photoBase64: user?.photoBase64,
                         radius: 24,
                         backgroundColor: Colors.white,
-                        child: Text(
-                          _initials(fullName),
-                          style: const TextStyle(
-                            color: AppColors.blue,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                        textColor: AppColors.blue,
+                        fontSize: 16,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
