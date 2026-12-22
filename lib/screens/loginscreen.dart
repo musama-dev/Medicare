@@ -4,14 +4,14 @@ import '../controllers/auth_controller.dart';
 import 'app_widgets.dart';
 import 'register_screen.dart';
 
-class login_screem extends StatefulWidget {
-  const login_screem({super.key});
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
 
   @override
-  State<login_screem> createState() => _login_screemState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _login_screemState extends State<login_screem> {
+class _LoginScreenState extends State<LoginScreen> {
   final AuthController controller = Get.find<AuthController>();
 
   final emailController = TextEditingController();

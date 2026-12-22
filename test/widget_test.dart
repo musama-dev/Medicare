@@ -1,30 +1,52 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:medicarereminderapp/main.dart';
+import 'package:medicarereminderapp/models/medicine_models.dart';
+import 'package:medicarereminderapp/models/user_model.dart';
+import 'package:medicarereminderapp/screens/welcome_screen.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp(initialRoute: '/'));
+  testWidgets('WelcomeScreen renders branding and Get Started button',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: WelcomeScreen(),
+      ),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('MediCare'), findsOneWidget);
+    expect(find.text('Get Started'), findsOneWidget);
+    expect(find.text('Smart Medicine Reminder'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  test('UserModel serializes and deserializes cleanly', () {
+    final user = UserModel(
+      uid: 'uid-123',
+      fullName: 'Test User',
+      email: 'test@example.com',
+    );
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    final restored = UserModel.fromMap(user.toMap());
+    expect(restored.uid, 'uid-123');
+    expect(restored.fullName, 'Test User');
+    expect(restored.email, 'test@example.com');
+  });
+
+  test('MedicineReminder.generateSchedule creates expected daily doses', () {
+    final start = DateTime(2026, 1, 1);
+    final end = DateTime(2026, 1, 3);
+    final doses = MedicineReminder.generateSchedule(
+      medicineId: 'med-1',
+      startDate: start,
+      endDate: end,
+      frequency: 'Daily',
+      dosage: '1 Tablet',
+      reminderTimes: const ['08:00 AM', '08:00 PM'],
+      selectedWeekdays: const [1, 2, 3, 4, 5, 6, 7],
+      customDaySchedules: const {},
+    );
+
+    expect(doses.length, 6);
+    expect(doses.first.time, '08:00 AM');
+    expect(doses.last.time, '08:00 PM');
   });
 }

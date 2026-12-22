@@ -5,7 +5,7 @@ import '../bindings/history_binding.dart';
 import '../bindings/medicine_binding.dart';
 import '../bindings/notification_binding.dart';
 import '../bindings/profile_binding.dart';
-import '../screens/Screen.dart';
+import '../screens/welcome_screen.dart';
 import '../screens/add_family_member_screen.dart';
 import '../screens/add_medicine_screen.dart';
 import '../screens/change_password_screen.dart';
@@ -26,11 +26,11 @@ class AppPages {
   static final pages = [
     GetPage(
       name: Routes.WELCOME,
-      page: () => welcomescreen(),
+      page: () => const WelcomeScreen(),
     ),
     GetPage(
       name: Routes.LOGIN,
-      page: () => const login_screem(),
+      page: () => const LoginScreen(),
     ),
     GetPage(
       name: Routes.REGISTER,
@@ -42,7 +42,7 @@ class AppPages {
     ),
     GetPage(
       name: Routes.DASHBOARD,
-      page: () => const Dashboard_screem(),
+      page: () => const DashboardScreen(),
       binding: DashboardBinding(),
     ),
     GetPage(

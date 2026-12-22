@@ -145,7 +145,7 @@ Widget appBottomNav(BuildContext context, int currentIndex) {
           } else {
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(builder: (_) => const Dashboard_screem()),
+              MaterialPageRoute(builder: (_) => const DashboardScreen()),
             );
           }
           return;

@@ -14,14 +14,14 @@ import 'medicine_reminders_screen.dart';
 import 'notifications_screen.dart';
 import 'profile_settings_screen.dart';
 
-class Dashboard_screem extends StatefulWidget {
-  const Dashboard_screem({super.key});
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({super.key});
 
   @override
-  State<Dashboard_screem> createState() => _Dashboard_screemState();
+  State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _Dashboard_screemState extends State<Dashboard_screem> {
+class _DashboardScreenState extends State<DashboardScreen> {
   final List<MedicineReminder> _medicines = [];
   int _unreadNotifications = 2;
   bool _isLoading = false;

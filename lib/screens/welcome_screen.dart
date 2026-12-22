@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'app_widgets.dart';
 import 'loginscreen.dart';
 
-class welcomescreen extends StatelessWidget {
-  const welcomescreen({super.key});
+class WelcomeScreen extends StatelessWidget {
+  const WelcomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +154,7 @@ class welcomescreen extends StatelessWidget {
                         onPressed: () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const login_screem()),
+                            MaterialPageRoute(builder: (_) => const LoginScreen()),
                           );
                         },
                         style: ElevatedButton.styleFrom(
