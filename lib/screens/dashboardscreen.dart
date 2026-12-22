@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 import '../controllers/auth_controller.dart';
 import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
@@ -53,6 +54,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _loadDashboardData() async {
     setState(() => _isLoading = true);
     try {
+      final storage = GetStorage();
+      final pendingCode = (storage.read('pending_invite_code') as String?) ?? '';
+      if (pendingCode.isNotEmpty) {
+        try {
+          final ownerName =
+              await FirestoreService.instance.acceptFamilyInvite(pendingCode);
+          await storage.remove('pending_invite_code');
+          if (mounted) {
+            showAppSnack(
+              context,
+              message: 'Connected & synced with $ownerName',
+            );
+          }
+        } catch (e) {
+          await storage.remove('pending_invite_code');
+        }
+      }
+
       final results = await Future.wait([
         FirestoreService.instance.getMedicines(),
         FirestoreService.instance.getNotifications(),

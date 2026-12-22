@@ -75,4 +75,66 @@ class EmailService {
     debugPrint('--------------------------------------------------');
     return false;
   }
+
+  /// Sends a Family Care invitation email containing the unique invite link & code
+  Future<bool> sendFamilyInviteEmail({
+    required String recipientEmail,
+    required String caretakerName,
+    required String senderName,
+    required String relation,
+    required String inviteCode,
+    required String inviteLink,
+  }) async {
+    if (recipientEmail.trim().isEmpty) return false;
+
+    final subject = '$senderName invited you to MediCare Family Care';
+    final message =
+        'Hello ${caretakerName.isNotEmpty ? caretakerName : 'there'},\n\n'
+        '$senderName has invited you to connect on MediCare ($relation) so you can sync medication schedules and receive shared reminders.\n\n'
+        'Tap this unique link to connect:\n'
+        '$inviteLink\n\n'
+        'Or open the MediCare app -> Family Members -> Join and enter this Invite Code:\n'
+        '$inviteCode\n\n'
+        'Best regards,\nMediCare Family Care';
+
+    try {
+      final url = Uri.parse('https://api.emailjs.com/api/v1.0/email/send');
+      final response = await http.post(
+        url,
+        headers: {
+          'origin': 'http://localhost',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'service_id': serviceId,
+          'template_id': templateId,
+          'user_id': userId,
+          'template_params': {
+            'to_email': recipientEmail.trim(),
+            'to_name': caretakerName,
+            'sender_name': senderName,
+            'relation': relation,
+            'invite_code': inviteCode,
+            'invite_link': inviteLink,
+            'subject': subject,
+            'message': message,
+          }
+        }),
+      );
+
+      debugPrint(
+          'EmailJS Invite Response: ${response.statusCode} - ${response.body}');
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return true;
+      }
+    } catch (e) {
+      debugPrint('EmailJS Invite Exception: $e');
+    }
+
+    debugPrint('--------------------------------------------------');
+    debugPrint('FAMILY INVITE EMAIL LOGGED TO: $recipientEmail');
+    debugPrint('Invite Link: $inviteLink | Code: $inviteCode');
+    debugPrint('--------------------------------------------------');
+    return false;
+  }
 }

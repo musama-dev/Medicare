@@ -1,7 +1,9 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
+import '../services/email_service.dart';
 import '../services/firestore_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'add_medicine_screen.dart';
@@ -294,6 +296,27 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                               try {
                                 final saved = await FirestoreService.instance
                                     .saveFamilyMember(member);
+                                final hasEmail =
+                                    saved.email != null && saved.email!.trim().isNotEmpty;
+                                bool emailSent = false;
+                                if (hasEmail && existing == null) {
+                                  final code = await FirestoreService.instance
+                                      .createFamilyInvite(member: saved);
+                                  final inviteLink =
+                                      'https://medicare.app/invite/$code';
+                                  final senderName = FirebaseAuth
+                                          .instance.currentUser?.displayName ??
+                                      'MediCare User';
+                                  emailSent = await EmailService.instance
+                                      .sendFamilyInviteEmail(
+                                    recipientEmail: saved.email!.trim(),
+                                    caretakerName: saved.name,
+                                    senderName: senderName,
+                                    relation: saved.relation,
+                                    inviteCode: code,
+                                    inviteLink: inviteLink,
+                                  );
+                                }
                                 if (!mounted || !sheetCtx.mounted) return;
                                 setState(() {
                                   if (index != null) {
@@ -307,7 +330,11 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                   this.context,
                                   message: existing != null
                                       ? '${saved.name} updated'
-                                      : '${saved.name} added to family care',
+                                      : (hasEmail
+                                          ? (emailSent
+                                              ? '${saved.name} added & invite email sent to ${saved.email}'
+                                              : '${saved.name} added! Invite code: ${saved.inviteCode}')
+                                          : '${saved.name} added to family care'),
                                 );
                               } catch (e) {
                                 if (mounted) {
@@ -377,20 +404,29 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     }
     if (!mounted) return;
     final inviteLink = 'https://medicare.app/invite/$code';
+    final emailCtrl = TextEditingController(text: member?.email ?? '');
+    bool sendingEmail = false;
 
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (context, setModalState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
               Center(
                 child: Container(
                   width: 40,
@@ -498,33 +534,109 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 50,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: inviteLink));
-                    Navigator.pop(sheetCtx);
-                    showAppSnack(
-                      context,
-                      message: 'Invite link & code ($code) copied to clipboard',
-                    );
-                  },
-                  icon: const Icon(Icons.share_rounded, size: 18),
-                  label: const Text('Copy & Share Invite Link'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.blue,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: appInputDecoration(
+                  'Caretaker email to send invite',
+                  Icons.email_outlined,
                 ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        onPressed: sendingEmail
+                            ? null
+                            : () async {
+                                final targetEmail = emailCtrl.text.trim();
+                                if (targetEmail.isEmpty) {
+                                  showAppSnack(
+                                    this.context,
+                                    message: 'Please enter a caretaker email',
+                                    backgroundColor: AppColors.warning,
+                                    icon: Icons.warning_amber_rounded,
+                                    iconColor: Colors.white,
+                                  );
+                                  return;
+                                }
+                                setModalState(() => sendingEmail = true);
+                                final senderName = FirebaseAuth
+                                        .instance.currentUser?.displayName ??
+                                    'MediCare User';
+                                final sent = await EmailService.instance
+                                    .sendFamilyInviteEmail(
+                                  recipientEmail: targetEmail,
+                                  caretakerName: member?.name ?? '',
+                                  senderName: senderName,
+                                  relation: member?.relation ?? 'Family',
+                                  inviteCode: code,
+                                  inviteLink: inviteLink,
+                                );
+                                if (!sheetCtx.mounted || !mounted) return;
+                                setModalState(() => sendingEmail = false);
+                                Navigator.pop(sheetCtx);
+                                showAppSnack(
+                                  this.context,
+                                  message: sent
+                                      ? 'Invite link emailed to $targetEmail'
+                                      : 'Invite ready ($code) — configure EmailJS keys to send live email',
+                                );
+                              },
+                        icon: const Icon(Icons.email_outlined, size: 17),
+                        label: Text(
+                          sendingEmail ? 'Sending...' : 'Email Link',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.blue,
+                          side: const BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: inviteLink));
+                          Navigator.pop(sheetCtx);
+                          showAppSnack(
+                            this.context,
+                            message:
+                                'Invite link & code ($code) copied to clipboard',
+                          );
+                        },
+                        icon: const Icon(Icons.share_rounded, size: 17),
+                        label: const Text('Copy Link'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.blue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 
   void _openAcceptInviteSheet() {

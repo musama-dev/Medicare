@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 import '../controllers/auth_controller.dart';
 import '../routes/app_routes.dart';
 import 'app_widgets.dart';
@@ -37,6 +38,7 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _bootstrap() async {
+    _capturePendingInviteFromUri();
     final authController = Get.find<AuthController>();
     final results = await Future.wait<dynamic>([
       authController.getInitialRoute(),
@@ -45,6 +47,21 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
     final nextRoute = (results[0] as String?) ?? Routes.WELCOME;
     Get.offAllNamed(nextRoute);
+  }
+
+  void _capturePendingInviteFromUri() {
+    try {
+      final uri = Uri.base;
+      String? code;
+      if (uri.path.contains('/invite/')) {
+        code = uri.path.split('/invite/').last.split('/').first.trim();
+      } else if (uri.queryParameters['invite'] != null) {
+        code = uri.queryParameters['invite']!.trim();
+      }
+      if (code != null && code.isNotEmpty) {
+        GetStorage().write('pending_invite_code', code.toUpperCase());
+      }
+    } catch (_) {}
   }
 
   @override
