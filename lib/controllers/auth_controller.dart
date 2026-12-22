@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/user_model.dart';
 import '../services/firebase_auth_service.dart';
 import '../services/firestore_service.dart';
+import '../services/onesignal_service.dart';
 
 class AuthController extends GetxController {
   final FirebaseAuthService _authService = FirebaseAuthService();
@@ -179,6 +180,9 @@ class AuthController extends GetxController {
       await _storage.write('user', userModel.toMap());
 
       user.value = userModel;
+      if (userModel.email.isNotEmpty) {
+        await OneSignalService().setExternalUser(userModel.email);
+      }
 
       return true;
     } on FirebaseAuthException catch (e) {
@@ -268,6 +272,9 @@ class AuthController extends GetxController {
         await _storage.write('user', userModel.toMap());
 
         user.value = userModel;
+        if (userModel.email.isNotEmpty) {
+          await OneSignalService().setExternalUser(userModel.email);
+        }
 
         Get.snackbar('Success', 'Email verified successfully');
 
@@ -354,6 +361,9 @@ class AuthController extends GetxController {
 
       await _storage.write('user', userModel.toMap());
       user.value = userModel;
+      if (userModel.email.isNotEmpty) {
+        OneSignalService().setExternalUser(userModel.email);
+      }
 
       return '/dashboard';
     } catch (e) {

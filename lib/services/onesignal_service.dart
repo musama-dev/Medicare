@@ -72,6 +72,7 @@ class OneSignalService {
     required String body,
     String? medicineId,
     String category = 'Reminders',
+    String? targetEmail,
   }) async {
     await initOneSignal();
 
@@ -100,9 +101,8 @@ class OneSignalService {
         'Content-Type': 'application/json; charset=utf-8',
         'Authorization': 'Basic $oneSignalRestApiKey',
       };
-      final payload = {
+      final payload = <String, dynamic>{
         'app_id': oneSignalAppId,
-        'included_segments': ['Subscribed Users'],
         'headings': {'en': title},
         'contents': {'en': body},
         'data': {
@@ -110,6 +110,18 @@ class OneSignalService {
           'category': category,
         },
       };
+      if (targetEmail != null && targetEmail.trim().isNotEmpty) {
+        payload['filters'] = [
+          {
+            'field': 'tag',
+            'key': 'email',
+            'relation': '=',
+            'value': targetEmail.trim(),
+          }
+        ];
+      } else {
+        payload['included_segments'] = ['Subscribed Users'];
+      }
 
       final response = await http.post(
         url,
@@ -164,11 +176,12 @@ class OneSignalService {
       time: time,
     );
 
-    // Send OneSignal Push Notification for Caretaker
+    // Send OneSignal Push Notification targeted to Caretaker's email tag
     await sendMedicinePushNotification(
       title: 'Caregiver Alert: $userName Medicine Time',
       body: 'Kindly remind $userName to take $medicineName ($dosage) scheduled for $time',
       category: 'Family',
+      targetEmail: caretakerEmail,
     );
   }
 
