@@ -13,7 +13,7 @@ class OneSignalService {
   OneSignalService._internal();
 
   // OneSignal App Configuration
-  static const String oneSignalAppId = '00000000-0000-0000-0000-000000000000'; // Replace with your OneSignal App ID
+  static const String oneSignalAppId = '8f58cfde-4fb2-45ad-9975-6f73fef782f6';
   static const String oneSignalRestApiKey = 'YOUR_ONESIGNAL_REST_API_KEY';
 
   bool _initialized = false;
