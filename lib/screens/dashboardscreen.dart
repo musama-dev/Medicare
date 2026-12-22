@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -6,6 +7,7 @@ import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
 import '../services/notification_service.dart';
+import '../services/onesignal_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'add_medicine_screen.dart';
 import 'app_widgets.dart';
@@ -51,6 +53,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService().ensurePermissions();
+      final current = FirebaseAuth.instance.currentUser;
+      if (current != null) {
+        OneSignalService().setExternalUser(
+          current.email ?? '',
+          uid: current.uid,
+        );
+      }
     });
     _loadDashboardData();
     FirestoreService.instance.startRealtimeMedicineSync(
@@ -115,6 +124,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _unreadNotifications = notifs.where((n) => !n.isRead).length;
       });
       NotificationService().scheduleAllMedicines(meds);
+      OneSignalService().syncCloudAlarmsIfNeeded(meds);
     } catch (e) {
       debugPrint('Error loading dashboard data: $e');
     } finally {

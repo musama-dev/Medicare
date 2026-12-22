@@ -224,6 +224,7 @@ class AuthController extends GetxController {
   Future<void> logout() async {
     try {
       await FirestoreService.instance.stopRealtimeMedicineSync();
+      await OneSignalService().clearUser();
       await _authService.logout();
 
       await _storage.remove('user');

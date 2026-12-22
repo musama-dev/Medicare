@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
 import '../services/firestore_service.dart';
 import '../services/notification_service.dart';
+import '../services/onesignal_service.dart';
 import 'app_widgets.dart';
 
 class NotificationPreferences {
@@ -120,7 +121,10 @@ class _NotificationSettingsScreenState
               title: 'OneSignal Push Notifications',
               subtitle: 'Master switch for all mobile push alerts',
               value: _prefs.oneSignalPush,
-              onChanged: (v) => setState(() => _prefs.setAll(v)),
+              onChanged: (v) {
+                setState(() => _prefs.setAll(v));
+                OneSignalService().setPushEnabled(v);
+              },
             ),
             const SizedBox(height: 12),
             _PrefTile(

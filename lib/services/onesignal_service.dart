@@ -109,12 +109,14 @@ class OneSignalService {
     }
   }
 
-  /// Sets user identity / email & uid tags in OneSignal for targeted push notifications
+  /// Sets user identity / external_id, email & uid tags in OneSignal
   Future<void> setExternalUser(String email, {String? uid}) async {
     try {
       if (kIsWeb) return;
+      await initOneSignal();
       final resolvedUid = uid ?? FirebaseAuth.instance.currentUser?.uid;
       if (resolvedUid != null && resolvedUid.isNotEmpty) {
+        await OneSignal.login(resolvedUid);
         await OneSignal.User.addTagWithKey('uid', resolvedUid);
       }
       if (email.trim().isNotEmpty) {
@@ -123,6 +125,31 @@ class OneSignalService {
       }
     } catch (e) {
       debugPrint('Error setting OneSignal user tags: $e');
+    }
+  }
+
+  /// Clears OneSignal user identity on logout so next user doesn't inherit alerts
+  Future<void> clearUser() async {
+    try {
+      if (kIsWeb) return;
+      await OneSignal.logout();
+    } catch (e) {
+      debugPrint('Error logging out OneSignal user: $e');
+    }
+  }
+
+  /// Enables or pauses device push subscription at OneSignal SDK level
+  Future<void> setPushEnabled(bool enabled) async {
+    try {
+      if (kIsWeb) return;
+      await initOneSignal();
+      if (enabled) {
+        await OneSignal.User.pushSubscription.optIn();
+      } else {
+        await OneSignal.User.pushSubscription.optOut();
+      }
+    } catch (e) {
+      debugPrint('Error updating OneSignal subscription state: $e');
     }
   }
 
@@ -264,6 +291,8 @@ class OneSignalService {
         item.reminderTimes.isNotEmpty ? item.reminderTimes : [item.time];
     final now = DateTime.now();
     final scheduledIds = <String>[];
+    DateTime? latestTarget;
+    final missedEnabled = NotificationSettingsScreen.preferences.missedAlerts;
 
     for (final timeStr in times) {
       final parsed = MedicineReminder.parseTimeString(timeStr);
@@ -276,6 +305,9 @@ class OneSignalService {
       );
       if (!target.isAfter(now)) {
         target = target.add(const Duration(days: 1));
+      }
+      if (latestTarget == null || target.isAfter(latestTarget)) {
+        latestTarget = target;
       }
 
       final id = await sendMedicinePushNotification(
@@ -291,6 +323,23 @@ class OneSignalService {
       );
       if (id != null && id.isNotEmpty) {
         scheduledIds.add(id);
+      }
+
+      // Schedule 30-min Missed Dose Cloud Follow-up if enabled
+      if (missedEnabled) {
+        final missedId = await sendMedicinePushNotification(
+          title: '⏰ Missed Dose Check: ${item.name}',
+          body:
+              'Did you take ${item.dosage} of ${item.name} scheduled at $timeStr? Tap ✓ Mark Taken to log it.',
+          medicineId: item.id,
+          category: 'Missed',
+          targetUid: targetUid,
+          targetEmail: targetEmail,
+          sendAfter: target.add(const Duration(minutes: 30)),
+        );
+        if (missedId != null && missedId.isNotEmpty) {
+          scheduledIds.add(missedId);
+        }
       }
 
       // Also schedule cloud reminder for connected caretakers with sharedReminders enabled
@@ -322,14 +371,36 @@ class OneSignalService {
 
     if (scheduledIds.isNotEmpty) {
       try {
-        GetStorage().write('onesignal_sched_${item.id}', scheduledIds);
+        final storage = GetStorage();
+        storage.write('onesignal_sched_${item.id}', scheduledIds);
+        if (latestTarget != null) {
+          storage.write(
+            'onesignal_sched_exp_${item.id}',
+            latestTarget.millisecondsSinceEpoch,
+          );
+        }
       } catch (_) {}
+    }
+  }
+
+  /// Ensures active medicines have an upcoming cloud push queued when the previous one expires.
+  Future<void> syncCloudAlarmsIfNeeded(List<MedicineReminder> items) async {
+    if (!NotificationSettingsScreen.preferences.oneSignalPush) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final storage = GetStorage();
+    for (final item in items) {
+      if (item.status == 'Taken') continue;
+      final expMs = storage.read('onesignal_sched_exp_${item.id}');
+      if (expMs is! int || expMs <= nowMs) {
+        await scheduleMedicineCloudAlarms(item);
+      }
     }
   }
 
   Future<void> cancelMedicineCloudAlarms(String medicineId) async {
     try {
       final storage = GetStorage();
+      storage.remove('onesignal_sched_exp_$medicineId');
       final raw = storage.read('onesignal_sched_$medicineId');
       if (raw is! List || raw.isEmpty) return;
 

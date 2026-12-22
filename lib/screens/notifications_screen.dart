@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
+import '../services/onesignal_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'app_widgets.dart';
 import 'medicine_details_screen.dart';
@@ -307,6 +308,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           onChanged: (v) {
                             setState(() => _prefs.oneSignalPush = v);
                             _prefs.save();
+                            OneSignalService().setPushEnabled(v);
                           },
                           activeThumbColor: Colors.white,
                           activeTrackColor: AppColors.blue,
