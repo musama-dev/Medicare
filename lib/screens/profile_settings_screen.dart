@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:local_auth/local_auth.dart';
 import '../controllers/auth_controller.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
@@ -35,10 +36,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   static const String _shareCaregiversKey = 'share_with_caregivers';
   static const String _privacyLockKey = 'privacy_lock_enabled';
   static const String _privacyPinKey = 'privacy_lock_pin';
+  static const String _biometricKey = 'privacy_biometric_enabled';
 
   final GetStorage _storage = GetStorage();
+  final LocalAuthentication _localAuth = LocalAuthentication();
   bool _shareWithCaregivers = true;
   bool _appLock = false;
+  bool _biometricEnabled = true;
 
   NotificationPreferences get _prefs => NotificationSettingsScreen.preferences;
 
@@ -49,6 +53,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     _shareWithCaregivers =
         (_storage.read(_shareCaregiversKey) as bool?) ?? true;
     _appLock = (_storage.read(_privacyLockKey) as bool?) ?? false;
+    _biometricEnabled = (_storage.read(_biometricKey) as bool?) ?? true;
   }
 
   final ImagePicker _picker = ImagePicker();
@@ -522,6 +527,186 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     }
   }
 
+  Future<void> _openChangePinSheet() async {
+    final savedPin = (_storage.read(_privacyPinKey) as String?) ?? '';
+    final formKey = GlobalKey<FormState>();
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          14,
+          20,
+          MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+        ),
+        child: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Change Privacy PIN',
+                  style: TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Enter your current PIN and choose a new 4-digit PIN.',
+                  style: TextStyle(color: AppColors.grey, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                if (savedPin.isNotEmpty) ...[
+                  TextFormField(
+                    controller: currentCtrl,
+                    keyboardType: TextInputType.number,
+                    maxLength: 4,
+                    obscureText: true,
+                    decoration: appInputDecoration(
+                      'Current 4-digit PIN',
+                      Icons.lock_outline_rounded,
+                    ),
+                    validator: (v) =>
+                        v != savedPin ? 'Current PIN is incorrect' : null,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                TextFormField(
+                  controller: newCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  decoration: appInputDecoration(
+                    'New 4-digit PIN',
+                    Icons.pin_outlined,
+                  ),
+                  validator: (v) {
+                    if (v == null || !RegExp(r'^\d{4}$').hasMatch(v)) {
+                      return 'Enter a valid 4-digit PIN';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: confirmCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  decoration: appInputDecoration(
+                    'Confirm new 4-digit PIN',
+                    Icons.check_circle_outline_rounded,
+                  ),
+                  validator: (v) =>
+                      v != newCtrl.text ? 'PINs do not match' : null,
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      if (!formKey.currentState!.validate()) return;
+                      await _storage.write(_privacyPinKey, newCtrl.text);
+                      if (sheetCtx.mounted) Navigator.pop(sheetCtx, true);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.blue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Save New PIN',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (changed == true && mounted) {
+      showAppSnack(context, message: 'Privacy PIN updated');
+    }
+  }
+
+  Future<void> _toggleBiometric(bool enable) async {
+    if (enable) {
+      try {
+        final supported = await _localAuth.isDeviceSupported();
+        final canCheck = await _localAuth.canCheckBiometrics;
+        if (!supported && !canCheck) {
+          if (mounted) {
+            showAppSnack(
+              context,
+              message: 'Biometrics / Fingerprint not available on this device',
+              backgroundColor: AppColors.warning,
+              icon: Icons.fingerprint_rounded,
+              iconColor: Colors.white,
+            );
+          }
+          return;
+        }
+        final ok = await _localAuth.authenticate(
+          localizedReason: 'Verify your fingerprint to enable biometric unlock',
+        );
+        if (!ok) return;
+      } catch (_) {
+        if (mounted) {
+          showAppSnack(
+            context,
+            message: 'Could not verify biometrics on this device',
+            backgroundColor: AppColors.warning,
+            icon: Icons.fingerprint_rounded,
+            iconColor: Colors.white,
+          );
+        }
+        return;
+      }
+    }
+    setState(() => _biometricEnabled = enable);
+    await _storage.write(_biometricKey, enable);
+    await FirestoreService.instance.saveUserSettings({
+      'biometricLockEnabled': enable,
+    });
+    if (mounted) {
+      showAppSnack(
+        context,
+        message: enable
+            ? 'Fingerprint / Biometric unlock enabled'
+            : 'Fingerprint / Biometric unlock disabled',
+      );
+    }
+  }
+
   Future<void> _confirmLogout(AuthController controller) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -775,6 +960,19 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     value: _appLock,
                     onChanged: (v) => _handlePrivacyLockToggle(v),
                   ),
+                  if (_appLock) ...[
+                    const Divider(height: 1, color: AppColors.border),
+                    _SwitchRow(
+                      title: 'Fingerprint / Biometric Unlock',
+                      value: _biometricEnabled,
+                      onChanged: (v) => _toggleBiometric(v),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    SettingsOptionTile(
+                      title: 'Change Privacy PIN',
+                      onTap: _openChangePinSheet,
+                    ),
+                  ],
                   const Divider(height: 1, color: AppColors.border),
                   SettingsOptionTile(
                     title: 'Change Password',
