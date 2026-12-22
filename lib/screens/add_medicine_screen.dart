@@ -13,13 +13,34 @@ class AddMedicineScreen extends StatefulWidget {
 }
 
 class _AddMedicineScreenState extends State<AddMedicineScreen> {
-  static const _types = ['Tablet', 'Capsule', 'Syrup', 'Drops', 'Injection', 'Other'];
+  static const _types = [
+    'Tablet',
+    'Capsule',
+    'Syrup',
+    'Drops',
+    'Injection',
+    'Other',
+  ];
   static const _modes = ['Daily', 'Weekly', 'Custom'];
   static const _dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
   static const _defaultTimes = [
     '08:00 AM',
-    '02:00 PM',
     '08:00 PM',
+    '02:00 PM',
     '10:00 PM',
     '06:00 AM',
     '12:00 PM',
@@ -31,12 +52,13 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
   final _typeController = TextEditingController(text: 'Tablet');
   final _startController = TextEditingController();
   final _endController = TextEditingController();
+  final _instructionsController = TextEditingController();
 
   DateTime _startDate = DateTime.now();
   DateTime _endDate = DateTime.now().add(const Duration(days: 6));
   String _mode = 'Daily';
-  int _dosesPerDay = 3;
-  List<String> _reminderTimes = ['08:00 AM', '02:00 PM', '08:00 PM'];
+  int _dosesPerDay = 2;
+  List<String> _reminderTimes = ['08:00 AM', '08:00 PM'];
   List<int> _selectedWeekdays = [1, 2, 3, 4, 5, 6, 7];
   final Map<int, CustomDaySchedule> _customSchedules = {};
 
@@ -53,6 +75,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
       _nameController.text = item.name;
       _dosageController.text = item.dosage;
       _typeController.text = item.type;
+      _instructionsController.text = item.instructions ?? '';
       _startDate = item.startDate;
       _endDate = item.endDate;
       _mode = _modes.contains(item.frequency) ? item.frequency : 'Daily';
@@ -90,6 +113,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
     _typeController.dispose();
     _startController.dispose();
     _endController.dispose();
+    _instructionsController.dispose();
     super.dispose();
   }
 
@@ -109,15 +133,19 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
   String _formatDate(DateTime date) {
     final d = date.day.toString().padLeft(2, '0');
     final m = date.month.toString().padLeft(2, '0');
-    return '$d/$m/${date.year}';
+    return '$m/$d/${date.year}';
   }
+
+  String _shortPreviewDate(DateTime date) =>
+      '${_dayLabels[date.weekday - 1]}, ${_months[date.month - 1]} ${date.day}';
 
   void _updateDosesPerDay(int next) {
     final clamped = next.clamp(1, 6);
     setState(() {
       _dosesPerDay = clamped;
       while (_reminderTimes.length < clamped) {
-        _reminderTimes.add(_defaultTimes[_reminderTimes.length % _defaultTimes.length]);
+        _reminderTimes
+            .add(_defaultTimes[_reminderTimes.length % _defaultTimes.length]);
       }
       if (_reminderTimes.length > clamped) {
         _reminderTimes = _reminderTimes.sublist(0, clamped);
@@ -129,7 +157,9 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
     final initial = MedicineReminder.parseTimeString(_reminderTimes[index]);
     final picked = await showTimePicker(context: context, initialTime: initial);
     if (picked == null) return;
-    setState(() => _reminderTimes[index] = MedicineReminder.formatTimeOfDay(picked));
+    setState(
+      () => _reminderTimes[index] = MedicineReminder.formatTimeOfDay(picked),
+    );
   }
 
   Future<void> _pickCustomDayTime(int weekday, int timeIndex) async {
@@ -205,17 +235,12 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
           ? '1 Tablet'
           : _dosageController.text.trim(),
       reminderTimes: _reminderTimes,
-      selectedWeekdays: _mode == 'Daily' ? const [1, 2, 3, 4, 5, 6, 7] : _selectedWeekdays,
+      selectedWeekdays: _mode == 'Daily'
+          ? const [1, 2, 3, 4, 5, 6, 7]
+          : _selectedWeekdays,
       customDaySchedules: _customSchedules,
       maxEntries: 84,
     );
-  }
-
-  int get _selectedDaysCount {
-    if (_mode == 'Daily') {
-      return _endDate.difference(_startDate).inDays.abs() + 1;
-    }
-    return _selectedWeekdays.length;
   }
 
   void _save() {
@@ -248,6 +273,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
           _mode == 'Daily' ? const [1, 2, 3, 4, 5, 6, 7] : _selectedWeekdays,
       customDaySchedules: _customSchedules,
     );
+    final instructions = _instructionsController.text.trim();
 
     Navigator.pop(
       context,
@@ -271,7 +297,33 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
         customDaySchedules: _customSchedules,
         familyMemberId: _selectedMemberId,
         familyMemberName: _selectedMemberName,
+        instructions: instructions.isEmpty ? null : instructions,
         doses: generated,
+      ),
+    );
+  }
+
+  InputDecoration _compactInput(String hint, {Widget? suffix}) {
+    const border = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(14)),
+      borderSide: BorderSide(color: AppColors.border),
+    );
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: AppColors.muted, fontSize: 14),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: AppColors.card,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(14)),
+        borderSide: BorderSide(color: AppColors.blue, width: 1.5),
+      ),
+      errorBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(14)),
+        borderSide: BorderSide(color: AppColors.error, width: 1.2),
       ),
     );
   }
@@ -280,7 +332,10 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
     final preview = _previewDoses;
-    final shownPreview = _showAllPreview ? preview : preview.take(4).toList();
+    final shownPreview = _showAllPreview ? preview : preview.take(3).toList();
+    final medNamePreview = _nameController.text.trim().isEmpty
+        ? 'Medicine'
+        : _nameController.text.trim();
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -293,8 +348,9 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Card 1: Medication Details
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                   decoration: appCardDecoration(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -303,26 +359,27 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                         'Medication Details',
                         style: TextStyle(
                           color: AppColors.navy,
-                          fontSize: 16,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
                       LabeledFormField(
                         label: 'Medicine Name',
                         child: TextFormField(
                           controller: _nameController,
-                          style: const TextStyle(color: AppColors.navy, fontSize: 15),
-                          decoration: appInputDecoration(
-                            'e.g. Amoxicillin 500mg',
-                            Icons.medication_outlined,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(
+                            color: AppColors.navy,
+                            fontSize: 14.5,
                           ),
+                          decoration: _compactInput('e.g. Metformin'),
                           validator: (v) => v == null || v.trim().isEmpty
                               ? 'Please enter medicine name'
                               : null,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
@@ -331,11 +388,11 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                               child: TextFormField(
                                 controller: _dosageController,
                                 onChanged: (_) => setState(() {}),
-                                style: const TextStyle(color: AppColors.navy, fontSize: 15),
-                                decoration: appInputDecoration(
-                                  '1 Tablet',
-                                  Icons.medical_information_outlined,
+                                style: const TextStyle(
+                                  color: AppColors.navy,
+                                  fontSize: 14.5,
                                 ),
+                                decoration: _compactInput('e.g. 500mg'),
                                 validator: (v) => v == null || v.trim().isEmpty
                                     ? 'Required'
                                     : null,
@@ -351,15 +408,16 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                                 hint: 'Type',
                                 icon: Icons.category_outlined,
                                 options: _types,
-                                validator: (v) =>
-                                    v == null || v.isEmpty ? 'Required' : null,
+                                validator: (v) => v == null || v.isEmpty
+                                    ? 'Required'
+                                    : null,
                                 onChanged: () => setState(() {}),
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
@@ -370,10 +428,17 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                                 readOnly: true,
                                 canRequestFocus: false,
                                 onTap: () => _pickDate(isStart: true),
-                                style: const TextStyle(color: AppColors.navy, fontSize: 14),
-                                decoration: appInputDecoration(
-                                  'DD/MM/YYYY',
-                                  Icons.calendar_today_outlined,
+                                style: const TextStyle(
+                                  color: AppColors.navy,
+                                  fontSize: 13.5,
+                                ),
+                                decoration: _compactInput(
+                                  'MM/DD/YYYY',
+                                  suffix: const Icon(
+                                    Icons.calendar_today_outlined,
+                                    color: AppColors.grey,
+                                    size: 18,
+                                  ),
                                 ),
                               ),
                             ),
@@ -387,12 +452,19 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                                 readOnly: true,
                                 canRequestFocus: false,
                                 onTap: () => _pickDate(isStart: false),
-                                style: const TextStyle(color: AppColors.navy, fontSize: 14),
-                                decoration: appInputDecoration(
-                                  'DD/MM/YYYY',
-                                  Icons.event_outlined,
+                                style: const TextStyle(
+                                  color: AppColors.navy,
+                                  fontSize: 13.5,
                                 ),
-                                validator: (v) {
+                                decoration: _compactInput(
+                                  'MM/DD/YYYY',
+                                  suffix: const Icon(
+                                    Icons.calendar_today_outlined,
+                                    color: AppColors.grey,
+                                    size: 18,
+                                  ),
+                                ),
+                                validator: (_) {
                                   if (_endDate.isBefore(_startDate)) {
                                     return 'Invalid date';
                                   }
@@ -403,12 +475,27 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 12),
+                      LabeledFormField(
+                        label: 'Instructions (Optional)',
+                        child: TextFormField(
+                          controller: _instructionsController,
+                          style: const TextStyle(
+                            color: AppColors.navy,
+                            fontSize: 14,
+                          ),
+                          decoration: _compactInput('e.g. Take with food'),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+
+                const SizedBox(height: 14),
+
+                // Card 2: Assign to Family Member
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                   decoration: appCardDecoration(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,12 +508,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Share automated reminders with a family profile',
-                        style: TextStyle(color: AppColors.grey, fontSize: 12.5),
-                      ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -438,8 +520,9 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                               _selectedMemberId = null;
                               _selectedMemberName = null;
                             }),
+                            shape: const StadiumBorder(),
                             selectedColor: AppColors.blue,
-                            backgroundColor: AppColors.bg,
+                            backgroundColor: AppColors.card,
                             side: BorderSide(
                               color: _selectedMemberId == null
                                   ? AppColors.blue
@@ -456,14 +539,15 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                           ),
                           for (final member in _familyMembers)
                             ChoiceChip(
-                              label: Text('${member.name} (${member.relation})'),
+                              label: Text(member.name),
                               selected: _selectedMemberId == member.id,
                               onSelected: (_) => setState(() {
                                 _selectedMemberId = member.id;
                                 _selectedMemberName = member.name;
                               }),
+                              shape: const StadiumBorder(),
                               selectedColor: AppColors.blue,
-                              backgroundColor: AppColors.bg,
+                              backgroundColor: AppColors.card,
                               side: BorderSide(
                                 color: _selectedMemberId == member.id
                                     ? AppColors.blue
@@ -480,12 +564,26 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                             ),
                         ],
                       ),
+                      if (_familyMembers.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: Text(
+                            'Add family members in the Family tab to assign reminders to them.',
+                            style: TextStyle(
+                              color: AppColors.grey,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+
+                const SizedBox(height: 14),
+
+                // Card 3: Scheduling Mode
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                   decoration: appCardDecoration(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -494,7 +592,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                         'Scheduling Mode',
                         style: TextStyle(
                           color: AppColors.navy,
-                          fontSize: 16,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -514,11 +612,15 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                                   onTap: () {
                                     setState(() {
                                       _mode = mode;
-                                      if (mode == 'Custom') _syncCustomDefaults();
+                                      if (mode == 'Custom') {
+                                        _syncCustomDefaults();
+                                      }
                                     });
                                   },
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 9,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: _mode == mode
                                           ? AppColors.blue
@@ -542,67 +644,59 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Days of Week',
+                        style: TextStyle(
+                          color: AppColors.grey,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildWeekdaySelector(),
+                      const SizedBox(height: 14),
                       if (_mode == 'Daily' || _mode == 'Weekly') ...[
-                        if (_mode == 'Weekly') ...[
-                          const Text(
-                            'Select Weekdays',
-                            style: TextStyle(
-                              color: AppColors.navy,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          _buildWeekdaySelector(),
-                          const SizedBox(height: 16),
-                        ],
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Doses per Day',
-                                  style: TextStyle(
-                                    color: AppColors.navy,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  'Configure individual reminder times',
-                                  style: TextStyle(color: AppColors.grey, fontSize: 12),
-                                ),
-                              ],
+                            const Text(
+                              'Doses per Day',
+                              style: TextStyle(
+                                color: AppColors.navy,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             _StepperControl(
                               value: _dosesPerDay,
-                              onDecrement: () => _updateDosesPerDay(_dosesPerDay - 1),
-                              onIncrement: () => _updateDosesPerDay(_dosesPerDay + 1),
+                              onDecrement: () =>
+                                  _updateDosesPerDay(_dosesPerDay - 1),
+                              onIncrement: () =>
+                                  _updateDosesPerDay(_dosesPerDay + 1),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
                           children: [
                             for (var i = 0; i < _reminderTimes.length; i++)
                               InkWell(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(20),
                                 onTap: () => _pickDoseTime(i),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
-                                    vertical: 10,
+                                    vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
                                     color: AppColors.blueSoft,
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
-                                      color: AppColors.blue.withValues(alpha: 0.25),
+                                      color:
+                                          AppColors.blue.withValues(alpha: 0.2),
                                     ),
                                   ),
                                   child: Row(
@@ -610,15 +704,15 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                                     children: [
                                       const Icon(
                                         Icons.access_time_rounded,
-                                        size: 16,
+                                        size: 15,
                                         color: AppColors.blue,
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 5),
                                       Text(
                                         'Dose ${i + 1}: ${_reminderTimes[i]}',
                                         style: const TextStyle(
                                           color: AppColors.blue,
-                                          fontSize: 13,
+                                          fontSize: 12.5,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
@@ -629,17 +723,6 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                           ],
                         ),
                       ] else ...[
-                        const Text(
-                          'Select Days & Configure Custom Quantities',
-                          style: TextStyle(
-                            color: AppColors.navy,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        _buildWeekdaySelector(),
-                        const SizedBox(height: 14),
                         for (final day in _selectedWeekdays) ...[
                           _buildCustomDayCard(day),
                           const SizedBox(height: 10),
@@ -648,121 +731,113 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+
+                const SizedBox(height: 14),
+
+                // Card 4: Schedule Preview
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                   decoration: appCardDecoration(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: AppColors.greenSoft,
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                            child: const Icon(
-                              Icons.auto_awesome_rounded,
-                              color: AppColors.green,
-                              size: 20,
+                          const Text(
+                            'Schedule Preview',
+                            style: TextStyle(
+                              color: AppColors.navy,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Generated Schedule Preview',
-                                  style: TextStyle(
-                                    color: AppColors.navy,
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  '${_mode == 'Custom' ? 'Custom' : '$_dosesPerDay doses/day'} • $_selectedDaysCount selected days • ${preview.length} dose entries',
-                                  style: const TextStyle(
-                                    color: AppColors.grey,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ],
+                          Text(
+                            '${preview.length} doses total',
+                            style: const TextStyle(
+                              color: AppColors.blue,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
-                      for (final dose in shownPreview) ...[
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: AppColors.bg,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.event_available_rounded,
-                                size: 18,
-                                color: AppColors.blue,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${_dayLabels[dose.date.weekday - 1]}, ${_formatDate(dose.date)} • ${dose.time}',
-                                      style: const TextStyle(
-                                        color: AppColors.navy,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                      const SizedBox(height: 12),
+                      if (preview.isEmpty)
+                        const Text(
+                          'Select a valid date range to preview generated doses.',
+                          style: TextStyle(color: AppColors.grey, fontSize: 13),
+                        )
+                      else ...[
+                        for (final dose in shownPreview) ...[
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.bg,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${_shortPreviewDate(dose.date)} • ${dose.time}',
+                                        style: const TextStyle(
+                                          color: AppColors.navy,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
-                                    ),
-                                    Text(
-                                      dose.dosage,
-                                      style: const TextStyle(
-                                        color: AppColors.grey,
-                                        fontSize: 12,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$medNamePreview • ${dose.dosage} ${_typeController.text}',
+                                        style: const TextStyle(
+                                          color: AppColors.grey,
+                                          fontSize: 12,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              StatusPill(status: dose.status),
-                            ],
+                                StatusPill(status: dose.status),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                      if (preview.length > 4)
-                        Align(
-                          alignment: Alignment.center,
-                          child: TextButton(
-                            onPressed: () =>
-                                setState(() => _showAllPreview = !_showAllPreview),
-                            child: Text(
-                              _showAllPreview
-                                  ? 'Show fewer'
-                                  : 'View all ${preview.length} generated entries',
-                              style: const TextStyle(
-                                color: AppColors.blue,
-                                fontWeight: FontWeight.w600,
+                        ],
+                        if (preview.length > 3)
+                          Align(
+                            alignment: Alignment.center,
+                            child: TextButton(
+                              onPressed: () => setState(
+                                () => _showAllPreview = !_showAllPreview,
+                              ),
+                              child: Text(
+                                _showAllPreview
+                                    ? 'Show fewer'
+                                    : 'View all ${preview.length} doses',
+                                style: const TextStyle(
+                                  color: AppColors.blue,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 24),
+
+                const SizedBox(height: 20),
                 SizedBox(
-                  height: 54,
+                  height: 52,
                   child: ElevatedButton(
                     onPressed: _save,
                     style: ElevatedButton.styleFrom(
@@ -770,12 +845,17 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     child: Text(
-                      isEdit ? 'Update Medicine Schedule' : 'Save Medicine Schedule',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      isEdit
+                          ? 'Update Medicine Schedule'
+                          : 'Save Medicine Schedule',
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -788,39 +868,57 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
   }
 
   Widget _buildWeekdaySelector() {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+    final isDaily = _mode == 'Daily';
+    return Row(
       children: [
-        for (var d = 1; d <= 7; d++)
-          FilterChip(
-            label: Text(_dayLabels[d - 1]),
-            selected: _selectedWeekdays.contains(d),
-            onSelected: (selected) {
-              setState(() {
-                if (selected) {
-                  _selectedWeekdays = [..._selectedWeekdays, d]..sort();
-                  _syncCustomDefaults();
-                } else if (_selectedWeekdays.length > 1) {
-                  _selectedWeekdays =
-                      _selectedWeekdays.where((e) => e != d).toList();
-                }
-              });
-            },
-            selectedColor: AppColors.blue,
-            backgroundColor: AppColors.bg,
-            side: BorderSide(
-              color: _selectedWeekdays.contains(d)
-                  ? AppColors.blue
-                  : AppColors.border,
+        for (var d = 1; d <= 7; d++) ...[
+          Expanded(
+            child: GestureDetector(
+              onTap: isDaily
+                  ? null
+                  : () {
+                      setState(() {
+                        if (_selectedWeekdays.contains(d)) {
+                          if (_selectedWeekdays.length > 1) {
+                            _selectedWeekdays = _selectedWeekdays
+                                .where((e) => e != d)
+                                .toList();
+                          }
+                        } else {
+                          _selectedWeekdays = [..._selectedWeekdays, d]..sort();
+                          _syncCustomDefaults();
+                        }
+                      });
+                    },
+              child: Container(
+                margin: EdgeInsets.only(right: d == 7 ? 0 : 4),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: (isDaily || _selectedWeekdays.contains(d))
+                      ? AppColors.blueSoft
+                      : AppColors.bg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: (isDaily || _selectedWeekdays.contains(d))
+                        ? AppColors.blue.withValues(alpha: 0.35)
+                        : AppColors.border,
+                  ),
+                ),
+                child: Text(
+                  _dayLabels[d - 1],
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: (isDaily || _selectedWeekdays.contains(d))
+                        ? AppColors.blue
+                        : AppColors.grey,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
-            labelStyle: TextStyle(
-              color: _selectedWeekdays.contains(d) ? Colors.white : AppColors.navy,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-            ),
-            showCheckmark: false,
           ),
+        ],
       ],
     );
   }
@@ -873,7 +971,10 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                   borderRadius: BorderRadius.circular(10),
                   onTap: () => _pickCustomDayTime(weekday, i),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.card,
                       borderRadius: BorderRadius.circular(10),
@@ -913,7 +1014,7 @@ class _StepperControl extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
@@ -921,9 +1022,13 @@ class _StepperControl extends StatelessWidget {
         children: [
           IconButton(
             onPressed: onDecrement,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             padding: EdgeInsets.zero,
-            icon: const Icon(Icons.remove_rounded, size: 18, color: AppColors.navy),
+            icon: const Icon(
+              Icons.remove_rounded,
+              size: 16,
+              color: AppColors.navy,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -938,9 +1043,13 @@ class _StepperControl extends StatelessWidget {
           ),
           IconButton(
             onPressed: onIncrement,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             padding: EdgeInsets.zero,
-            icon: const Icon(Icons.add_rounded, size: 18, color: AppColors.blue),
+            icon: const Icon(
+              Icons.add_rounded,
+              size: 16,
+              color: AppColors.blue,
+            ),
           ),
         ],
       ),

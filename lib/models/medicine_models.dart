@@ -91,6 +91,7 @@ class MedicineReminder {
   final Map<int, CustomDaySchedule> customDaySchedules;
   final String? familyMemberId;
   final String? familyMemberName;
+  final String? instructions;
   final List<ScheduledDose> doses;
 
   const MedicineReminder({
@@ -110,6 +111,7 @@ class MedicineReminder {
     this.customDaySchedules = const {},
     this.familyMemberId,
     this.familyMemberName,
+    this.instructions,
     this.doses = const [],
   });
 
@@ -118,6 +120,7 @@ class MedicineReminder {
     List<ScheduledDose>? doses,
     String? familyMemberId,
     String? familyMemberName,
+    String? instructions,
   }) {
     return MedicineReminder(
       id: id,
@@ -136,6 +139,7 @@ class MedicineReminder {
       customDaySchedules: customDaySchedules,
       familyMemberId: familyMemberId ?? this.familyMemberId,
       familyMemberName: familyMemberName ?? this.familyMemberName,
+      instructions: instructions ?? this.instructions,
       doses: doses ?? this.doses,
     );
   }
@@ -259,6 +263,7 @@ class MedicineReminder {
       },
       'familyMemberId': familyMemberId,
       'familyMemberName': familyMemberName,
+      'instructions': instructions,
       'doses': doses.map((d) => d.toMap()).toList(),
       'updatedAt': FieldValue.serverTimestamp(),
     };
@@ -336,6 +341,7 @@ class MedicineReminder {
       customDaySchedules: customDaySchedules,
       familyMemberId: map['familyMemberId'] as String?,
       familyMemberName: map['familyMemberName'] as String?,
+      instructions: map['instructions'] as String?,
       doses: parsedDoses,
     );
   }

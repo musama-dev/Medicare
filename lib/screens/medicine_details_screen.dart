@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../controllers/auth_controller.dart';
 import '../models/medicine_models.dart';
 import '../services/firestore_service.dart';
 import 'add_medicine_screen.dart';
@@ -40,11 +41,18 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
     _medicine = widget.medicine ?? (Get.arguments as MedicineReminder);
   }
 
-  String _formatDate(DateTime d) =>
-      '${_weekdays[d.weekday - 1]}, ${d.day} ${_months[d.month - 1]} ${d.year}';
+  String _relativeDateLabel(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(d.year, d.month, d.day);
+    final diff = target.difference(today).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == -1) return 'Yesterday';
+    if (diff == 1) return 'Tomorrow';
+    return '${_weekdays[d.weekday - 1]}, ${_months[d.month - 1]} ${d.day}';
+  }
 
-  String _shortDate(DateTime d) =>
-      '${_weekdays[d.weekday - 1]}, ${d.day} ${_months[d.month - 1]}';
+  String _shortDate(DateTime d) => '${_months[d.month - 1]} ${d.day}, ${d.year}';
 
   Future<void> _setDoseStatus(ScheduledDose dose, String nextStatus) async {
     if (_isUpdating) return;
@@ -131,7 +139,9 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             child: const Text('Delete'),
           ),
@@ -152,6 +162,12 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
     final upcomingCount = doses.where((d) => d.status == 'Upcoming').length;
     final progress = doses.isEmpty ? 0.0 : takenCount / doses.length;
 
+    final userName = Get.isRegistered<AuthController>()
+        ? (Get.find<AuthController>().user.value?.fullName.trim() ?? '')
+        : '';
+    final assignedLabel = _medicine.familyMemberName ??
+        (userName.isNotEmpty ? '$userName (Myself)' : 'Myself (Personal)');
+
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: appBar(
@@ -161,12 +177,15 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
           IconButton(
             onPressed: _editSchedule,
             tooltip: 'Edit Schedule',
-            icon: const Icon(Icons.edit_outlined, color: AppColors.blue),
+            icon: const Icon(Icons.edit_outlined, color: AppColors.navy),
           ),
           IconButton(
             onPressed: _deleteMedicine,
             tooltip: 'Delete Medicine',
-            icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              color: AppColors.error,
+            ),
           ),
         ],
       ),
@@ -174,8 +193,9 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
+            // Card 1: Medicine Header & Metadata
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               decoration: appCardDecoration(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -183,19 +203,19 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
                   Row(
                     children: [
                       Container(
-                        width: 52,
-                        height: 52,
+                        width: 48,
+                        height: 48,
                         decoration: BoxDecoration(
                           color: AppColors.blueSoft,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         child: const Icon(
                           Icons.medication_rounded,
                           color: AppColors.blue,
-                          size: 28,
+                          size: 25,
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -206,17 +226,20 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
                                 color: _medicine.status == 'Taken'
                                     ? AppColors.grey
                                     : AppColors.navy,
-                                fontSize: 20,
+                                fontSize: 19,
                                 fontWeight: FontWeight.w800,
                                 decoration: _medicine.status == 'Taken'
                                     ? TextDecoration.lineThrough
                                     : TextDecoration.none,
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 2),
                             Text(
                               '${_medicine.dosage} • ${_medicine.type}',
-                              style: const TextStyle(color: AppColors.grey, fontSize: 13.5),
+                              style: const TextStyle(
+                                color: AppColors.grey,
+                                fontSize: 13,
+                              ),
                             ),
                           ],
                         ),
@@ -224,33 +247,42 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
                       StatusPill(status: _medicine.status),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  const Divider(height: 1, color: AppColors.border),
                   const SizedBox(height: 14),
+                  const Divider(height: 1, color: AppColors.border),
+                  const SizedBox(height: 12),
                   _InfoRow(
-                    icon: Icons.repeat_rounded,
                     label: 'Schedule Mode',
-                    value: '${_medicine.frequency} (${_medicine.dosesPerDay}x/day)',
+                    value:
+                        '${_medicine.frequency} (${_medicine.dosesPerDay} ${_medicine.dosesPerDay == 1 ? 'dose' : 'doses'})',
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 9),
                   _InfoRow(
-                    icon: Icons.date_range_rounded,
                     label: 'Duration',
                     value:
                         '${_shortDate(_medicine.startDate)} – ${_shortDate(_medicine.endDate)}',
                   ),
-                  const SizedBox(height: 10),
+                  if (_medicine.instructions != null &&
+                      _medicine.instructions!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 9),
+                    _InfoRow(
+                      label: 'Instructions',
+                      value: _medicine.instructions!.trim(),
+                    ),
+                  ],
+                  const SizedBox(height: 9),
                   _InfoRow(
-                    icon: Icons.groups_outlined,
                     label: 'Assigned To',
-                    value: _medicine.familyMemberName ?? 'Myself (Personal)',
+                    value: assignedLabel,
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+
+            const SizedBox(height: 14),
+
+            // Card 2: Course Adherence
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               decoration: appCardDecoration(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,12 +298,22 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      Text(
-                        '${(progress * 100).round()}%',
-                        style: const TextStyle(
-                          color: AppColors.blue,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.greenSoft,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '${(progress * 100).round()}%',
+                          style: const TextStyle(
+                            color: AppColors.green,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],
@@ -283,23 +325,43 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
                       value: progress,
                       minHeight: 8,
                       backgroundColor: AppColors.border,
-                      valueColor: const AlwaysStoppedAnimation<Color>(AppColors.green),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        AppColors.green,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      _StatChip(label: 'Taken', count: takenCount, color: AppColors.green),
+                      _StatChip(
+                        label: 'Taken',
+                        count: takenCount,
+                        color: AppColors.green,
+                        bgColor: AppColors.greenSoft,
+                      ),
                       const SizedBox(width: 8),
-                      _StatChip(label: 'Upcoming', count: upcomingCount, color: AppColors.blue),
+                      _StatChip(
+                        label: 'Upcoming',
+                        count: upcomingCount,
+                        color: AppColors.blue,
+                        bgColor: AppColors.blueSoft,
+                      ),
                       const SizedBox(width: 8),
-                      _StatChip(label: 'Missed', count: missedCount, color: AppColors.error),
+                      _StatChip(
+                        label: 'Missed',
+                        count: missedCount,
+                        color: AppColors.error,
+                        bgColor: AppColors.errorSoft,
+                      ),
                     ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+
+            const SizedBox(height: 18),
+
+            // Section: Schedule Timeline
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -307,13 +369,13 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
                   'Schedule Timeline',
                   style: TextStyle(
                     color: AppColors.navy,
-                    fontSize: 16.5,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 Text(
                   '${doses.length} dose entries',
-                  style: const TextStyle(color: AppColors.grey, fontSize: 13),
+                  style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
                 ),
               ],
             ),
@@ -334,7 +396,7 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
               for (var i = 0; i < doses.length; i++) ...[
                 _DoseTimelineCard(
                   dose: doses[i],
-                  dateText: _formatDate(doses[i].date),
+                  dateText: _relativeDateLabel(doses[i].date),
                   medicineName: _medicine.name,
                   isLast: i == doses.length - 1,
                   onMarkTaken: () => _setDoseStatus(doses[i], 'Taken'),
@@ -350,19 +412,19 @@ class _MedicineDetailsScreenState extends State<MedicineDetailsScreen> {
 }
 
 class _InfoRow extends StatelessWidget {
-  final IconData icon;
   final String label;
   final String value;
 
-  const _InfoRow({required this.icon, required this.label, required this.value});
+  const _InfoRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: AppColors.grey),
-        const SizedBox(width: 8),
-        Text(label, style: const TextStyle(color: AppColors.grey, fontSize: 13.5)),
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.grey, fontSize: 13),
+        ),
         const Spacer(),
         Flexible(
           child: Text(
@@ -370,7 +432,7 @@ class _InfoRow extends StatelessWidget {
             textAlign: TextAlign.end,
             style: const TextStyle(
               color: AppColors.navy,
-              fontSize: 13.5,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -384,8 +446,14 @@ class _StatChip extends StatelessWidget {
   final String label;
   final int count;
   final Color color;
+  final Color bgColor;
 
-  const _StatChip({required this.label, required this.count, required this.color});
+  const _StatChip({
+    required this.label,
+    required this.count,
+    required this.color,
+    required this.bgColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -393,20 +461,24 @@ class _StatChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
+          color: bgColor.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
           children: [
             Text(
               '$count',
-              style: TextStyle(color: color, fontSize: 17, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                color: color,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
               label,
               style: const TextStyle(
-                color: AppColors.grey,
+                color: AppColors.navy,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
               ),
@@ -441,6 +513,7 @@ class _DoseTimelineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isTaken = dose.status == 'Taken';
     final isMissed = dose.status == 'Missed';
+    final isUpcoming = dose.status == 'Upcoming';
     final dotColor =
         isTaken ? AppColors.green : (isMissed ? AppColors.error : AppColors.blue);
 
@@ -449,17 +522,16 @@ class _DoseTimelineCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: 28,
+            width: 24,
             child: Column(
               children: [
                 Container(
-                  width: 14,
-                  height: 14,
-                  margin: const EdgeInsets.only(top: 18),
+                  width: 12,
+                  height: 12,
+                  margin: const EdgeInsets.only(top: 20),
                   decoration: BoxDecoration(
                     color: dotColor,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
                   ),
                 ),
                 if (!isLast)
@@ -476,8 +548,8 @@ class _DoseTimelineCard extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.fromLTRB(14, 13, 8, 13),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
               decoration: appCardDecoration(),
               child: Row(
                 children: [
@@ -489,7 +561,7 @@ class _DoseTimelineCard extends StatelessWidget {
                           '$medicineName • ${dose.dosage}',
                           style: TextStyle(
                             color: isTaken ? AppColors.grey : AppColors.navy,
-                            fontSize: 14.5,
+                            fontSize: 14,
                             fontWeight: FontWeight.w700,
                             decoration: isTaken
                                 ? TextDecoration.lineThrough
@@ -498,28 +570,72 @@ class _DoseTimelineCard extends StatelessWidget {
                             decorationThickness: 2,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Text(
                           '$dateText • ${dose.time}',
-                          style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+                          style: const TextStyle(
+                            color: AppColors.grey,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  StatusPill(status: dose.status),
+                  if (isUpcoming)
+                    ElevatedButton(
+                      onPressed: onMarkTaken,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.blue,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text(
+                        'Mark Taken',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    )
+                  else
+                    StatusPill(status: dose.status),
                   PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert_rounded, color: AppColors.grey, size: 20),
+                    icon: const Icon(
+                      Icons.more_vert_rounded,
+                      color: AppColors.grey,
+                      size: 18,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
                     color: AppColors.card,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                     onSelected: (v) {
                       if (v == 'taken') onMarkTaken();
                       if (v == 'missed') onMarkMissed();
                       if (v == 'upcoming') onResetUpcoming();
                     },
                     itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'taken', child: Text('Mark as Taken')),
-                      PopupMenuItem(value: 'missed', child: Text('Mark as Missed')),
-                      PopupMenuItem(value: 'upcoming', child: Text('Reset to Upcoming')),
+                      PopupMenuItem(
+                        value: 'taken',
+                        child: Text('Mark as Taken'),
+                      ),
+                      PopupMenuItem(
+                        value: 'missed',
+                        child: Text('Mark as Missed'),
+                      ),
+                      PopupMenuItem(
+                        value: 'upcoming',
+                        child: Text('Reset to Upcoming'),
+                      ),
                     ],
                   ),
                 ],
