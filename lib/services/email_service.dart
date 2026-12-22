@@ -114,18 +114,25 @@ class EmailService {
     required String medicineName,
     required String dosage,
     required String time,
+    String? medicineType,
+    String? instructions,
   }) async {
     if (recipientEmail.trim().isEmpty) return false;
 
     final safeCaretaker = caretakerName.trim().isNotEmpty ? caretakerName.trim() : 'Caregiver';
+    final dosageDisplay = (medicineType != null && medicineType.trim().isNotEmpty)
+        ? '$dosage (${medicineType.trim()})'
+        : dosage;
+    final cleanInstructions = instructions?.trim() ?? '';
     final subject = 'MediCare Reminder: $patientName has a scheduled dose ($medicineName)';
     final message =
         'Hello $safeCaretaker,\n\n'
         'This is an automated MediCare Caregiver Alert.\n'
         '$patientName has a scheduled medication due:\n\n'
         '• Medicine: $medicineName\n'
-        '• Dosage: $dosage\n'
-        '• Scheduled Time: $time\n\n'
+        '• Dosage: $dosageDisplay\n'
+        '• Scheduled Time: $time\n'
+        '${cleanInstructions.isNotEmpty ? "• Instructions: $cleanInstructions\n" : ""}\n'
         'Please check in with $patientName to help ensure this dose is taken on time.\n\n'
         'Warm regards,\n'
         'MediCare Family Care';
@@ -142,12 +149,18 @@ class EmailService {
         </tr>
         <tr>
           <td style="padding: 6px 10px; color: #64748B; font-size: 13px;">Dosage</td>
-          <td style="padding: 6px 10px; color: #0F172A; font-size: 14px; font-weight: 700; text-align: right;">${_escapeHtml(dosage)}</td>
+          <td style="padding: 6px 10px; color: #0F172A; font-size: 14px; font-weight: 700; text-align: right;">${_escapeHtml(dosageDisplay)}</td>
         </tr>
         <tr>
           <td style="padding: 6px 10px; color: #64748B; font-size: 13px;">Scheduled Time</td>
           <td style="padding: 6px 10px; color: #2563EB; font-size: 14px; font-weight: 700; text-align: right;">${_escapeHtml(time)}</td>
         </tr>
+        ${cleanInstructions.isNotEmpty ? '''
+        <tr>
+          <td style="padding: 6px 10px; color: #64748B; font-size: 13px;">How to Take</td>
+          <td style="padding: 6px 10px; color: #0F172A; font-size: 13px; font-weight: 600; text-align: right;">${_escapeHtml(cleanInstructions)}</td>
+        </tr>
+        ''' : ''}
       </table>
       <p style="margin: 16px 0 0 0;">
         Kindly check in with ${_escapeHtml(patientName)} to confirm they take their dose on time.

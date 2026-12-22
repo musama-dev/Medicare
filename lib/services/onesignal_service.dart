@@ -429,6 +429,9 @@ class OneSignalService {
     required String medicineName,
     required String dosage,
     required String time,
+    String? medicineId,
+    String? medicineType,
+    String? instructions,
   }) async {
     final caretakerEmail = caretaker.email?.trim();
     if (caretakerEmail == null || caretakerEmail.isEmpty) {
@@ -436,38 +439,37 @@ class OneSignalService {
       return;
     }
 
-    final subject = 'MediCare Caretaker Alert: Medicine Reminder for $userName';
-    final emailBody =
-        'Hello ${caretaker.name},\n\n'
-        'This is an automated MediCare Caregiver Alert.\n'
-        'Patient/Family Member "$userName" needs to take their medicine:\n\n'
-        '💊 Medicine: $medicineName\n'
-        '🥛 Dosage: $dosage\n'
-        '⏰ Scheduled Time: $time\n\n'
-        'Kindly check with them to ensure they take their medicine on time.\n\n'
-        'Best regards,\nMediCare Caregiver System';
-
-    debugPrint('--------------------------------------------------');
-    debugPrint('CARETAKER EMAIL DISPATCH TRIGGERED:');
-    debugPrint('To: $caretakerEmail');
-    debugPrint('Subject: $subject');
-    debugPrint('Body: $emailBody');
-    debugPrint('--------------------------------------------------');
+    // Prevent duplicate caretaker emails for the same dose on the same day
+    final now = DateTime.now();
+    final dayKey =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    final dedupeKey =
+        'email_sent_${medicineId ?? medicineName}_${dayKey}_${time}_$caretakerEmail';
+    final storage = GetStorage();
+    if (storage.read(dedupeKey) == true) {
+      return;
+    }
 
     // Send Real Email Alert to Caretaker Inbox
-    await EmailService.instance.sendCaretakerEmail(
+    final sent = await EmailService.instance.sendCaretakerEmail(
       recipientEmail: caretakerEmail,
       caretakerName: caretaker.name,
       patientName: userName,
       medicineName: medicineName,
       dosage: dosage,
       time: time,
+      medicineType: medicineType,
+      instructions: instructions,
     );
+    if (sent) {
+      storage.write(dedupeKey, true);
+    }
 
     // Send OneSignal Push Notification targeted to Caretaker's uid or email tag
     await sendMedicinePushNotification(
       title: 'Caregiver Alert: $userName Medicine Time',
       body: 'Kindly remind $userName to take $medicineName ($dosage) scheduled for $time',
+      medicineId: medicineId,
       category: 'Family',
       targetEmail: caretakerEmail,
       targetUid: caretaker.linkedUid,
@@ -478,8 +480,11 @@ class OneSignalService {
   Future<void> triggerMedicineTimeAlerts({
     required MedicineReminder item,
   }) async {
+    if (item.status == 'Taken') return;
     final user = FirebaseAuth.instance.currentUser;
-    final userName = user?.displayName ?? 'Patient';
+    final patientName = (item.familyMemberName?.trim().isNotEmpty == true)
+        ? item.familyMemberName!.trim()
+        : (user?.displayName ?? 'Patient');
 
     // 1. Send In-App & OneSignal Push Notification to User
     await sendMedicinePushNotification(
@@ -500,10 +505,13 @@ class OneSignalService {
             member.email!.trim().isNotEmpty) {
           await sendCaretakerAlert(
             caretaker: member,
-            userName: userName,
+            userName: patientName,
             medicineName: item.name,
             dosage: item.dosage,
             time: item.time,
+            medicineId: item.id,
+            medicineType: item.type,
+            instructions: item.instructions,
           );
         }
       }
