@@ -5,6 +5,7 @@ import '../controllers/auth_controller.dart';
 import '../models/medicine_models.dart';
 import '../routes/app_routes.dart';
 import '../services/firestore_service.dart';
+import '../services/notification_service.dart';
 import '../widgets/app_navigation_drawer.dart';
 import 'add_medicine_screen.dart';
 import 'app_widgets.dart';
@@ -49,6 +50,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _loadDashboardData();
+    FirestoreService.instance.startRealtimeMedicineSync(
+      onChanged: (meds) {
+        if (!mounted) return;
+        setState(() {
+          _medicines
+            ..clear()
+            ..addAll(meds);
+          MedicineRemindersScreen.reminders
+            ..clear()
+            ..addAll(meds);
+        });
+      },
+    );
   }
 
   Future<void> _loadDashboardData() async {
@@ -97,6 +111,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _familyCount = family.length;
         _unreadNotifications = notifs.where((n) => !n.isRead).length;
       });
+      NotificationService().scheduleAllMedicines(meds);
     } catch (e) {
       debugPrint('Error loading dashboard data: $e');
     } finally {

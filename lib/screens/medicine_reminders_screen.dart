@@ -117,15 +117,9 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
         // Trigger OneSignal Push Notification & Caretaker Email Alert
         OneSignalService().triggerMedicineTimeAlerts(item: item);
       });
-
-      final notifId = ('${item.id}_$i').hashCode.abs() % 100000;
-      NotificationService().scheduleNotification(
-        id: notifId,
-        title: 'MediCare Reminder',
-        body: 'Time to take ${item.name} (${item.dosage}) • ${times[i]}',
-        scheduledDate: target,
-      );
     }
+
+    NotificationService().scheduleMedicineAlarms(item);
   }
 
   Future<void> _addOrEdit({MedicineReminder? existing, int? index}) async {
@@ -222,7 +216,14 @@ class _MedicineRemindersScreenState extends State<MedicineRemindersScreen> {
     );
     if (confirm != true) return;
 
-    _timers.remove(removed.id)?.cancel();
+    _timers.removeWhere((key, timer) {
+      if (key.startsWith('${removed.id}_')) {
+        timer.cancel();
+        return true;
+      }
+      return false;
+    });
+    NotificationService().cancelMedicineAlarms(removed.id);
     await FirestoreService.instance.deleteMedicine(removed.id);
     if (!mounted) return;
     setState(() {

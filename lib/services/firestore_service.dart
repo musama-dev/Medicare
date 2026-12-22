@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get_storage/get_storage.dart';
 import '../models/medicine_models.dart';
+import 'notification_service.dart';
 
 class FirestoreService {
   FirestoreService._();
@@ -12,8 +14,53 @@ class FirestoreService {
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final GetStorage _storage = GetStorage();
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _medicinesSub;
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  Future<String?> _resolveLinkedUid(String? familyMemberId) async {
+    if (familyMemberId == null || familyMemberId.isEmpty) return null;
+    final cached = _readCache('family_members')
+        .map((f) => FamilyMember.fromMap(f, (f['id'] as String?) ?? ''))
+        .where((f) => f.id == familyMemberId)
+        .firstOrNull;
+    if (cached?.linkedUid != null && cached!.linkedUid!.isNotEmpty) {
+      return cached.linkedUid;
+    }
+    try {
+      final members = await getFamilyMembers();
+      final match =
+          members.where((f) => f.id == familyMemberId).firstOrNull;
+      if (match?.linkedUid != null && match!.linkedUid!.isNotEmpty) {
+        return match.linkedUid;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  void startRealtimeMedicineSync({
+    void Function(List<MedicineReminder> medicines)? onChanged,
+  }) {
+    final ref = _medicinesRef;
+    if (ref == null) return;
+    _medicinesSub?.cancel();
+    _medicinesSub = ref.snapshots().listen(
+      (snapshot) {
+        final list = snapshot.docs
+            .map((doc) => MedicineReminder.fromMap(doc.data(), doc.id))
+            .toList();
+        _writeCache('medicines', list.map((m) => m.toMap()).toList());
+        NotificationService().scheduleAllMedicines(list);
+        onChanged?.call(list);
+      },
+      onError: (e) => debugPrint('Realtime medicine sync error: $e'),
+    );
+  }
+
+  Future<void> stopRealtimeMedicineSync() async {
+    await _medicinesSub?.cancel();
+    _medicinesSub = null;
+  }
 
   String? _cacheKey(String collection) =>
       _uid == null ? null : 'cache_${_uid}_$collection';
@@ -114,9 +161,67 @@ class FirestoreService {
     final ref = _medicinesRef;
     if (ref == null) return;
     await ref.doc(medicine.id).set(medicine.toMap(), SetOptions(merge: true));
+
+    // Mirror to linked family member's own account so their app schedules alarms automatically
+    final linkedUid = await _resolveLinkedUid(medicine.familyMemberId);
+    if (linkedUid != null && linkedUid != _uid) {
+      try {
+        final memberMedicine = MedicineReminder(
+          id: medicine.id,
+          name: medicine.name,
+          dosage: medicine.dosage,
+          type: medicine.type,
+          time: medicine.time,
+          timeOfDay: medicine.timeOfDay,
+          startDate: medicine.startDate,
+          endDate: medicine.endDate,
+          frequency: medicine.frequency,
+          status: medicine.status,
+          dosesPerDay: medicine.dosesPerDay,
+          reminderTimes: medicine.reminderTimes,
+          selectedWeekdays: medicine.selectedWeekdays,
+          customDaySchedules: medicine.customDaySchedules,
+          instructions: medicine.instructions,
+          doses: medicine.doses,
+        );
+        await _db
+            .collection('users')
+            .doc(linkedUid)
+            .collection('medicines')
+            .doc(medicine.id)
+            .set(memberMedicine.toMap(), SetOptions(merge: true));
+
+        final senderName =
+            FirebaseAuth.instance.currentUser?.displayName ?? 'Caregiver';
+        await _db
+            .collection('users')
+            .doc(linkedUid)
+            .collection('notifications')
+            .add(
+              AppNotificationItem(
+                id: DateTime.now().millisecondsSinceEpoch.toString(),
+                title: 'New Medicine Scheduled',
+                body:
+                    '$senderName scheduled ${medicine.name} (${medicine.dosage}) at ${medicine.time}.',
+                category: 'Reminders',
+                medicineId: medicine.id,
+                createdAt: DateTime.now(),
+              ).toMap(),
+            );
+      } catch (e) {
+        debugPrint('Mirror medicine to linked member skipped: $e');
+      }
+    }
   }
 
   Future<void> deleteMedicine(String id) async {
+    final existingCached = _readCache('medicines')
+        .map((m) => MedicineReminder.fromMap(m, (m['id'] as String?) ?? ''))
+        .where((m) => m.id == id)
+        .firstOrNull;
+    final linkedUid =
+        await _resolveLinkedUid(existingCached?.familyMemberId);
+
     final cached = _readCache('medicines')
         .where((m) => m['id'] != id)
         .toList();
@@ -125,6 +230,19 @@ class FirestoreService {
     final ref = _medicinesRef;
     if (ref == null) return;
     await ref.doc(id).delete();
+
+    if (linkedUid != null && linkedUid != _uid) {
+      try {
+        await _db
+            .collection('users')
+            .doc(linkedUid)
+            .collection('medicines')
+            .doc(id)
+            .delete();
+      } catch (e) {
+        debugPrint('Mirror delete to linked member skipped: $e');
+      }
+    }
   }
 
   Future<void> updateDoseStatus({
@@ -168,6 +286,33 @@ class FirestoreService {
           isTaken: nextStatus == 'Taken',
         );
         await doc.set(entry.toMap());
+      }
+
+      // Mirror dose log to linked family member's history
+      final linkedUid = await _resolveLinkedUid(medicine.familyMemberId);
+      if (linkedUid != null && linkedUid != _uid) {
+        try {
+          final memberHistDoc = _db
+              .collection('users')
+              .doc(linkedUid)
+              .collection('history')
+              .doc();
+          final memberEntry = MedicineHistory(
+            id: memberHistDoc.id,
+            medicineId: medicine.id,
+            doseId: doseId,
+            name: medicine.name,
+            dosage: matchedDose.dosage,
+            type: medicine.type,
+            scheduledTime: matchedDose.time,
+            takenAt: DateTime.now(),
+            status: nextStatus,
+            isTaken: nextStatus == 'Taken',
+          );
+          await memberHistDoc.set(memberEntry.toMap());
+        } catch (e) {
+          debugPrint('Mirror dose history to linked member skipped: $e');
+        }
       }
     }
   }

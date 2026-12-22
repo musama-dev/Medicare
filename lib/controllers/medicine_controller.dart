@@ -90,16 +90,10 @@ class MedicineController extends GetxController {
         // Trigger OneSignal Push & Caretaker Email Alert
         OneSignalService().triggerMedicineTimeAlerts(item: item);
       });
-
-      // 2. Local System Notification (works when screen locked/closed)
-      final notifId = ('${item.id}_$i').hashCode.abs() % 100000;
-      NotificationService().scheduleNotification(
-        id: notifId,
-        title: 'MediCare Reminder',
-        body: 'Time to take ${item.name} (${item.dosage}) • ${times[i]}',
-        scheduledDate: target,
-      );
     }
+
+    // 2. Local System Alarm Notification (BigText + fullScreenIntent + Mark Taken/Snooze)
+    NotificationService().scheduleMedicineAlarms(item);
   }
 
   Future<void> saveMedicine(MedicineReminder item) async {
@@ -123,9 +117,14 @@ class MedicineController extends GetxController {
 
   Future<void> deleteMedicine(String id) async {
     try {
-      _timers[id]?.cancel();
-      final notifId = id.hashCode.abs() % 100000;
-      NotificationService().cancelNotification(notifId);
+      _timers.removeWhere((key, timer) {
+        if (key.startsWith('${id}_')) {
+          timer.cancel();
+          return true;
+        }
+        return false;
+      });
+      NotificationService().cancelMedicineAlarms(id);
 
       await FirestoreService.instance.deleteMedicine(id);
       medicines.removeWhere((m) => m.id == id);
