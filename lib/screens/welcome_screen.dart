@@ -78,11 +78,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       context: context,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetCtx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -100,71 +100,110 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.asset(
-                      'assets/medicare_logo_png.png',
-                      width: 38,
-                      height: 38,
-                      fit: BoxFit.cover,
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.blueSoft,
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.asset(
+                        'assets/medicare_logo_png.png',
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'MediCare',
-                        style: TextStyle(
-                          color: AppColors.navy,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'MediCare',
+                          style: TextStyle(
+                            color: AppColors.navy,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
                         ),
+                        Text(
+                          'Smart Care Companion',
+                          style: TextStyle(
+                            color: AppColors.grey,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => Navigator.pop(sheetCtx),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppColors.bg,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.border),
                       ),
-                      Text(
-                        'Smart Care Companion',
-                        style: TextStyle(color: AppColors.grey, fontSize: 12.5),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: AppColors.grey,
                       ),
-                    ],
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              const Divider(height: 1, color: AppColors.border),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.login_rounded, color: AppColors.blue),
-                title: const Text(
-                  'Sign In',
-                  style: TextStyle(
-                    color: AppColors.navy,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: const Text('Access your synced medication schedule'),
+              const SizedBox(height: 18),
+              _MenuActionCard(
+                icon: Icons.login_rounded,
+                iconColor: AppColors.blue,
+                iconBg: AppColors.blueSoft,
+                title: 'Sign In',
+                subtitle: 'Access your synced medication schedule',
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   Get.toNamed(Routes.LOGIN);
                 },
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.person_add_alt_1_rounded,
-                  color: AppColors.green,
-                ),
-                title: const Text(
-                  'Create Account',
-                  style: TextStyle(
-                    color: AppColors.navy,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: const Text('Start personal & family care tracking'),
+              const SizedBox(height: 10),
+              _MenuActionCard(
+                icon: Icons.person_add_alt_1_rounded,
+                iconColor: AppColors.green,
+                iconBg: AppColors.greenSoft,
+                title: 'Create Account',
+                subtitle: 'Start personal & family care tracking',
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   Get.to(() => const RegisterScreen());
                 },
+              ),
+              const SizedBox(height: 14),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.verified_user_rounded,
+                    size: 13,
+                    color: AppColors.blue,
+                  ),
+                  SizedBox(width: 6),
+                  Text(
+                    'Encrypted Cloud Sync • v1.0.0',
+                    style: TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -568,6 +607,87 @@ class _FeatureTag extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuActionCard extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _MenuActionCard({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: iconColor, size: 21),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: AppColors.navy,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          color: AppColors.grey,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.grey,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
