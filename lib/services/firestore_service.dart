@@ -20,7 +20,11 @@ class FirestoreService {
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
   Future<String?> _resolveLinkedUid(String? familyMemberId) async {
-    if (familyMemberId == null || familyMemberId.isEmpty) return null;
+    if (familyMemberId == null ||
+        familyMemberId.isEmpty ||
+        familyMemberId.startsWith('inviter_')) {
+      return null;
+    }
     final cached = _readCache('family_members')
         .map((f) => FamilyMember.fromMap(f, (f['id'] as String?) ?? ''))
         .where((f) => f.id == familyMemberId)
@@ -669,6 +673,8 @@ class FirestoreService {
   }
 
   Future<int> syncConnectedMemberData(FamilyMember member) async {
+    // Joiner cannot pull Inviter's personal medicines/history
+    if (member.id.startsWith('inviter_')) return 0;
     final uid = _uid;
     final linkedUid = member.linkedUid;
     if (uid == null || linkedUid == null || linkedUid.isEmpty) return 0;

@@ -1022,6 +1022,38 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                     activeTrackColor: AppColors.blue,
                   ),
                   const SizedBox(height: 12),
+                  if (current.id.startsWith('inviter_'))
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.blueSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.blue.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.verified_user_outlined,
+                            color: AppColors.blue,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              '${current.name} invited you to MediCare. You only see your own medicines & history, while ${current.name} can manage your shared reminders.',
+                              style: const TextStyle(
+                                color: AppColors.navy,
+                                fontSize: 12.5,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
                   Row(
                     children: [
                       Expanded(
@@ -1118,6 +1150,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                         ),
                       ),
                     ),
+                  ],
                   ],
                   const SizedBox(height: 10),
                   Row(
