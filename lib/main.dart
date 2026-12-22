@@ -6,8 +6,8 @@ import 'package:get_storage/get_storage.dart';
 
 import 'firebase_options.dart';
 import 'bindings/initial_binding.dart';
-import 'controllers/auth_controller.dart';
 import 'routes/app_pages.dart';
+import 'routes/app_routes.dart';
 import 'screens/app_widgets.dart';
 import 'services/onesignal_service.dart';
 
@@ -24,10 +24,7 @@ Future<void> main() async {
   // Initialize Global Singletons & Auth Binding
   InitialBinding().dependencies();
 
-  final AuthController authController = Get.find<AuthController>();
-  final String initialRoute = await authController.getInitialRoute();
-
-  runApp(MyApp(initialRoute: initialRoute));
+  runApp(const MyApp(initialRoute: Routes.SPLASH));
 }
 
 class MyApp extends StatelessWidget {

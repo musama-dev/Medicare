@@ -20,10 +20,15 @@ import '../screens/notification_settings_screen.dart';
 import '../screens/notifications_screen.dart';
 import '../screens/profile_settings_screen.dart';
 import '../screens/register_screen.dart';
+import '../screens/splash_screen.dart';
 import 'app_routes.dart';
 
 class AppPages {
   static final pages = [
+    GetPage(
+      name: Routes.SPLASH,
+      page: () => const SplashScreen(),
+    ),
     GetPage(
       name: Routes.WELCOME,
       page: () => const WelcomeScreen(),
