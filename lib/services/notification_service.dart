@@ -102,6 +102,7 @@ class NotificationService {
       if (details.actionId == actionMarkTaken) {
         final updated = med.copyWith(status: 'Taken');
         await FirestoreService.instance.saveMedicine(updated);
+        await cancelMedicineAlarms(medicineId);
         await FirestoreService.instance.logMedicineHistory(
           medicine: updated,
           status: 'Taken',
@@ -180,6 +181,64 @@ class NotificationService {
     );
   }
 
+  NotificationDetails _quietUpdateDetails({
+    String? title,
+    String? bigText,
+  }) {
+    final style = (bigText != null && bigText.isNotEmpty)
+        ? BigTextStyleInformation(
+            bigText,
+            contentTitle: title,
+            summaryText: 'MediCare Update',
+          )
+        : null;
+
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        'medicine_updates_channel',
+        'Medicine & Care Updates',
+        channelDescription:
+            'Missed dose check-ins and family care sync notifications',
+        importance: Importance.high,
+        priority: Priority.high,
+        color: AppColors.blue,
+        playSound: true,
+        enableVibration: true,
+        styleInformation: style,
+        actions: const [
+          AndroidNotificationAction(
+            actionMarkTaken,
+            '✓ Mark Taken',
+            showsUserInterface: true,
+            cancelNotification: true,
+          ),
+        ],
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  Future<void> showUsefulUpdateNotification({
+    required String title,
+    required String body,
+    String? medicineId,
+  }) async {
+    if (kIsWeb) return;
+    await initNotification();
+    final id = ('update_${medicineId ?? title}').hashCode.abs() % 100000;
+    await _notificationsPlugin.show(
+      id,
+      title,
+      body,
+      _quietUpdateDetails(title: title, bigText: body),
+      payload: medicineId != null ? jsonEncode({'medicineId': medicineId}) : null,
+    );
+  }
+
   String buildRichAlarmBody(MedicineReminder item, String timeLabel) {
     final lines = <String>[
       'Medicine: ${item.name}',
@@ -202,6 +261,11 @@ class NotificationService {
         item.reminderTimes.isNotEmpty ? item.reminderTimes : [item.time];
     final leadMinutes = prefs.leadTimeMinutes;
     final now = DateTime.now();
+    final repeatComponent = item.frequency == 'Daily'
+        ? DateTimeComponents.time
+        : (item.frequency == 'Weekly'
+            ? DateTimeComponents.dayOfWeekAndTime
+            : null);
 
     for (var i = 0; i < times.length; i++) {
       final parsed = MedicineReminder.parseTimeString(times[i]);
@@ -232,7 +296,23 @@ class NotificationService {
         body: body,
         scheduledDate: target,
         payload: payload,
+        matchDateTimeComponents: repeatComponent,
       );
+
+      // Schedule polite 30-min Missed Dose follow-up check if enabled
+      if (prefs.missedAlerts) {
+        final missedTime = target.add(Duration(minutes: leadMinutes + 30));
+        final missedId = ('missed_${item.id}_$i').hashCode.abs() % 100000;
+        await scheduleNotification(
+          id: missedId,
+          title: '⏰ Missed Dose Check: ${item.name}',
+          body:
+              'Did you take ${item.dosage} of ${item.name} scheduled at ${times[i]}? Tap ✓ Mark Taken to log it.',
+          scheduledDate: missedTime,
+          payload: payload,
+          useAlarmStyle: false,
+        );
+      }
     }
   }
 
@@ -248,6 +328,8 @@ class NotificationService {
     for (var i = 0; i < 6; i++) {
       final notifId = ('${medicineId}_$i').hashCode.abs() % 100000;
       await cancelNotification(notifId);
+      final missedId = ('missed_${medicineId}_$i').hashCode.abs() % 100000;
+      await cancelNotification(missedId);
     }
   }
 
@@ -465,6 +547,8 @@ class NotificationService {
     required String body,
     required DateTime scheduledDate,
     String? payload,
+    DateTimeComponents? matchDateTimeComponents,
+    bool useAlarmStyle = true,
   }) async {
     await initNotification();
 
@@ -477,7 +561,9 @@ class NotificationService {
     final tz.TZDateTime tzScheduledDate =
         tz.TZDateTime.from(target, tz.local);
 
-    final details = _notificationDetails(title: title, bigText: body);
+    final details = useAlarmStyle
+        ? _notificationDetails(title: title, bigText: body)
+        : _quietUpdateDetails(title: title, bigText: body);
 
     try {
       await _notificationsPlugin.zonedSchedule(
@@ -489,6 +575,7 @@ class NotificationService {
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: matchDateTimeComponents,
         payload: payload,
       );
     } catch (e) {
@@ -501,6 +588,7 @@ class NotificationService {
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: matchDateTimeComponents,
         payload: payload,
       );
     }

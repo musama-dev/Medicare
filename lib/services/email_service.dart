@@ -56,9 +56,23 @@ class EmailService {
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 560px; background-color: #FFFFFF; border-radius: 20px; border: 1px solid #E2E8F0; overflow: hidden;">
           <tr>
-            <td style="background-color: #2563EB; padding: 22px 28px;">
-              <div style="font-size: 20px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.3px;">MediCare</div>
-              <div style="font-size: 12px; color: #DBEAFE; margin-top: 2px;">Smart Medicine Reminder &amp; Family Care</div>
+            <td style="background-color: #2563EB; padding: 20px 28px;">
+              <table role="presentation" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="vertical-align: middle; padding-right: 12px;">
+                    <div style="width: 40px; height: 40px; background-color: #FFFFFF; border-radius: 10px; text-align: center; line-height: 40px;">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="vertical-align: middle;">
+                        <rect x="9" y="3" width="6" height="18" rx="2" fill="#2563EB"/>
+                        <rect x="3" y="9" width="18" height="6" rx="2" fill="#2563EB"/>
+                      </svg>
+                    </div>
+                  </td>
+                  <td style="vertical-align: middle;">
+                    <div style="font-size: 20px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.3px;">MediCare</div>
+                    <div style="font-size: 12px; color: #DBEAFE; margin-top: 2px;">Smart Medicine Reminder &amp; Family Care</div>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>

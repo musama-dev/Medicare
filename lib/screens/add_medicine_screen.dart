@@ -275,6 +275,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
       selectedWeekdays:
           _mode == 'Daily' ? const [1, 2, 3, 4, 5, 6, 7] : _selectedWeekdays,
       customDaySchedules: _customSchedules,
+      maxEntries: 120,
     );
     final instructions = _instructionsController.text.trim();
 
@@ -478,6 +479,64 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Quick Duration',
+                        style: TextStyle(
+                          color: AppColors.grey,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final preset in const [
+                            ('3 Days', 3),
+                            ('1 Week', 7),
+                            ('2 Weeks', 14),
+                            ('1 Month', 30),
+                          ])
+                            Builder(
+                              builder: (_) {
+                                final activeDays =
+                                    _endDate.difference(_startDate).inDays + 1;
+                                final selected = activeDays == preset.$2;
+                                return ChoiceChip(
+                                  label: Text(preset.$1),
+                                  selected: selected,
+                                  onSelected: (_) {
+                                    setState(() {
+                                      _endDate = _startDate.add(
+                                        Duration(days: preset.$2 - 1),
+                                      );
+                                      _endController.text =
+                                          _formatDate(_endDate);
+                                    });
+                                  },
+                                  shape: const StadiumBorder(),
+                                  selectedColor: AppColors.blue,
+                                  backgroundColor: AppColors.bg,
+                                  side: BorderSide(
+                                    color: selected
+                                        ? AppColors.blue
+                                        : AppColors.border,
+                                  ),
+                                  labelStyle: TextStyle(
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.navy,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  showCheckmark: false,
+                                );
+                              },
+                            ),
+                        ],
+                      ),
                       const SizedBox(height: 12),
                       LabeledFormField(
                         label: 'Instructions (Optional)',
@@ -660,6 +719,60 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                       _buildWeekdaySelector(),
                       const SizedBox(height: 14),
                       if (_mode == 'Daily' || _mode == 'Weekly') ...[
+                        const Text(
+                          'Quick Dose Presets',
+                          style: TextStyle(
+                            color: AppColors.grey,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final preset in const [
+                              ('1x Morning', ['08:00 AM']),
+                              ('2x (M / N)', ['08:00 AM', '08:00 PM']),
+                              (
+                                '3x (M / A / N)',
+                                ['08:00 AM', '02:00 PM', '08:00 PM']
+                              ),
+                              (
+                                '4x (Every 6h)',
+                                ['06:00 AM', '12:00 PM', '06:00 PM', '10:00 PM']
+                              ),
+                            ])
+                              ChoiceChip(
+                                label: Text(preset.$1),
+                                selected: _dosesPerDay == preset.$2.length,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _dosesPerDay = preset.$2.length;
+                                    _reminderTimes = List<String>.from(preset.$2);
+                                  });
+                                },
+                                shape: const StadiumBorder(),
+                                selectedColor: AppColors.blueSoft,
+                                backgroundColor: AppColors.bg,
+                                side: BorderSide(
+                                  color: _dosesPerDay == preset.$2.length
+                                      ? AppColors.blue
+                                      : AppColors.border,
+                                ),
+                                labelStyle: TextStyle(
+                                  color: _dosesPerDay == preset.$2.length
+                                      ? AppColors.blue
+                                      : AppColors.navy,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                showCheckmark: false,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
