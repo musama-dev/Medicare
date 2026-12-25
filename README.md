@@ -1,13 +1,17 @@
-# MediCare
-
-A Flutter healthcare application for smart medication reminders, dose adherence tracking, and family caregiver coordination.
-
-![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)
-![Dart](https://img.shields.io/badge/Dart-%5E3.12.0-0175C2?logo=dart&logoColor=white)
-![State Management](https://img.shields.io/badge/State-GetX-8A2BE2)
-![Backend](https://img.shields.io/badge/Backend-Firebase%20Auth%20%26%20Firestore-FFCA28?logo=firebase&logoColor=black)
-![Platforms](https://img.shields.io/badge/Platforms-Android%20%7C%20Web-3DDC84)
-[![Release APK](https://img.shields.io/badge/Release-v1.0.0%20APK-2563EB?logo=android&logoColor=white)](https://github.com/musama-dev/Medicare/releases/tag/v1.0.0)
+<div align="center">
+  <img src="assets/medicare_logo_png.png" alt="MediCare Logo" width="120" />
+  <h1>MediCare</h1>
+  <p><strong>Smart Medicine Reminder &amp; Family Care</strong></p>
+  <p>A Flutter healthcare application for smart medication reminders, dose adherence tracking, and family caregiver coordination.</p>
+  <p>
+    <img src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white" alt="Flutter" />
+    <img src="https://img.shields.io/badge/Dart-%5E3.12.0-0175C2?logo=dart&logoColor=white" alt="Dart" />
+    <img src="https://img.shields.io/badge/State-GetX-8A2BE2" alt="GetX" />
+    <img src="https://img.shields.io/badge/Backend-Firebase%20Auth%20%26%20Firestore-FFCA28?logo=firebase&logoColor=black" alt="Firebase" />
+    <img src="https://img.shields.io/badge/Platforms-Android%20%7C%20Web-3DDC84" alt="Platforms" />
+    <a href="https://github.com/musama-dev/Medicare/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0%20APK-2563EB?logo=android&logoColor=white" alt="Release APK" /></a>
+  </p>
+</div>
 
 ---
 
